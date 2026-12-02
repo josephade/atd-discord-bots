@@ -28,6 +28,16 @@ function parse(raw, now = new Date()) {
     if (tokens.length > 2) throw new Error('Use !nfl boxscores or !nfl boxscores YYYY-MM-DD.');
     return { command: 'boxscores', date: tokens[1] ? parseDate(tokens[1], now) : undefined };
   }
+  if (command === 'nfl' && tokens[0]?.toLowerCase() === 'compare') {
+    const query = tokens.slice(1).join(' ');
+    if (!query) throw new Error('Name two players, e.g. !nfl compare Josh Allen vs Patrick Mahomes');
+    return { command: 'compare', query };
+  }
+  if (command === 'nfl' && tokens[0]?.toLowerCase() === 'standings') {
+    const side = tokens[1]?.toLowerCase();
+    if (tokens.length > 2 || (side && !['afc', 'nfc'].includes(side))) throw new Error('Use !nfl standings, or !nfl standings AFC / NFC.');
+    return { command: 'standings', side: side || 'afc' };
+  }
   if (command === 'nfl' && tokens[0]?.toLowerCase() === 'games') {
     if (tokens.length !== 1) throw new Error('Use !nfl games to see this week’s live and upcoming games.');
     return { command: 'games' };

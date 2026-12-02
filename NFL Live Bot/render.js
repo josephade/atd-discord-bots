@@ -111,6 +111,8 @@ function frontHTML(model) {
   <footer><span>Source: ESPN · Updated ${escape(new Date().toISOString().replace('T', ' ').slice(0, 19))} UTC<br>FP: ESPN standard PPR scoring<br>0.04/pass yd, 4/pass TD, −2/INT, 1/rec, 0.1/rush or rec yd<br>6/rush or rec TD, −2/fumble lost</span><span>Kicker FP: 3/FG &lt;40 yds, 4/FG 40–49, 5/FG 50+, −1/missed FG, 1/XP<br>No FP shown for defense-only players · Stats may lag play · — = unavailable</span></footer></main></body></html>`;
 }
 function html(model) {
+  if (model.type === 'compare') return require('./compare_layout').compareHTML(model);
+  if (model.type === 'standings') return require('./standings').standingsHTML(model);
   if (model.type === 'injuries') return injuriesHTML(model);
   if (model.type === 'boxscore') return boxscoreHTML(model);
   if (model.type === 'games') return gamesHTML(model);

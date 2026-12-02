@@ -8,13 +8,14 @@ const { PlayerCards, PAGE_IDS } = require('./cards');
 const { gamesPayload } = require('./games');
 const { Boxscores } = require('./boxscores');
 const { Injuries } = require('./injuries');
+const { Standings } = require('./standings');
 const prefix = process.env.PREFIX || '!';
 const allowed = new Set((process.env.ALLOWED_CHANNEL_IDS || '').split(',').map(s => s.trim()).filter(Boolean));
 const seconds = Math.max(30, Number(process.env.REFRESH_SECONDS) || 30);
 const maxWatches = Math.max(1, Number(process.env.MAX_WATCHES) || 20);
 const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent] });
 const data = new NFLData(), renderer = new Renderer(), watches = new Map(), busy = new Set();
-const help = `**NFL player stats**\n\`${prefix}nfl injury\` - injury report, team filters and expected returns\n\`${prefix}nfl boxscores\` - choose a game; Previous/Next Week and Refresh (also: boxscore)\n\`${prefix}nfl games\` - live and upcoming games this week\n\`${prefix}nfl Patrick Mahomes\` — current game card\n\`${prefix}nfl Patrick Mahomes 2025-10-22\` — dated game\n\`${prefix}watch Patrick Mahomes\` — refresh one message every ${seconds}s through the final whistle\n\`${prefix}unwatch\` — stop your watch in this channel\n\`${prefix}season Patrick Mahomes\` — current regular-season averages\n\`${prefix}season Patrick Mahomes 2025-26 playoffs\` — selected season/playoffs\nLive data: ESPN, with possible feed delay. Watches expire after 8 hours and clear on restart. Full names or ESPN player IDs work.`;
+const help = `**NFL player stats**\n\`${prefix}nfl injury\` - injury report, team filters and expected returns\n\`${prefix}nfl boxscores\` - choose a game; Previous/Next Week and Refresh (also: boxscore)\n\`${prefix}nfl games\` - live and upcoming games this week\n\`${prefix}nfl standings\` - division standings and playoff seeds; AFC / NFC buttons\n\`${prefix}nfl compare Josh Allen vs Patrick Mahomes\` - season averages side by side\n\`${prefix}nfl Patrick Mahomes\` — current game card\n\`${prefix}nfl Patrick Mahomes 2025-10-22\` — dated game\n\`${prefix}watch Patrick Mahomes\` — refresh one message every ${seconds}s through the final whistle\n\`${prefix}unwatch\` — stop your watch in this channel\n\`${prefix}season Patrick Mahomes\` — current regular-season averages\n\`${prefix}season Patrick Mahomes 2025-26 playoffs\` — selected season/playoffs\nLive data: ESPN, with possible feed delay. Watches expire after 8 hours and clear on restart. Full names or ESPN player IDs work.`;
 const payload = (model, png, watching = false) => ({
   content: `**${model.player.displayName}** · ${model.matchup} · ${model.status}${watching ? `\n↻ Refreshing every ${seconds}s · ${prefix}unwatch to stop` : ''}`,
   files: [new AttachmentBuilder(png, { name: 'nfl-stats.png', description: `${model.player.displayName} NFL statistics` })],
@@ -23,10 +24,16 @@ const payload = (model, png, watching = false) => ({
 const cards = new PlayerCards({ renderer, payload, prepareFaces: true });
 const boxscores = new Boxscores({ data, renderer, timeZone: process.env.GAMES_TIME_ZONE || 'Europe/Dublin' });
 const injuries = new Injuries({ data, renderer });
+const standings = new Standings({ data, renderer, timeZone: process.env.GAMES_TIME_ZONE || 'Europe/Dublin' });
 client.on('interactionCreate', async interaction => {
   if ((interaction.isStringSelectMenu() || interaction.isButton()) && injuries.owns(interaction.customId)) {
     try { await injuries.handle(interaction); }
     catch (error) { console.error('Injury interaction:', error.message); }
+    return;
+  }
+  if (interaction.isButton() && standings.owns(interaction.customId)) {
+    try { await standings.handle(interaction); }
+    catch (error) { console.error('Standings interaction:', error.message); }
     return;
   }
   if ((interaction.isStringSelectMenu() || interaction.isButton()) && boxscores.owns(interaction.customId)) {
@@ -83,6 +90,21 @@ client.on('messageCreate', async message => {
     } finally { busy.delete(key); }
     return;
   }
+  if (command.command === 'standings') {
+    if (busy.has(key)) return;
+    busy.add(key);
+    let reply;
+    try {
+      reply = await message.reply('Loading NFL standings…');
+      await standings.open(reply, command.side);
+    } catch (error) {
+      console.error('NFL standings:', error.message);
+      const body = { content: `Could not load standings: ${error.message}`.slice(0, 1900), components: [], allowedMentions: { parse: [] } };
+      if (reply) await reply.edit(body).catch(console.error);
+      else await message.reply(body).catch(console.error);
+    } finally { busy.delete(key); }
+    return;
+  }
   if (command.command === 'games') {
     if (busy.has(key)) return;
     busy.add(key);
@@ -111,6 +133,19 @@ client.on('messageCreate', async message => {
   try {
     if (command.command === 'watch' && !watches.has(key) && watches.size >= maxWatches) throw new Error('All live watch slots are in use. Try !nfl for a snapshot.');
     reply = await message.reply('Looking up NFL stats…');
+    if (command.command === 'compare') {
+      const players = [];
+      for (const side of await data.comparePlayers(command.query)) {
+        const player = side.player || await suggestPlayer({ reply, userId: message.author.id, query: side.query, suggestions: side.suggestions });
+        if (!player) return;
+        players.push(player);
+      }
+      if (players[0].id === players[1].id) throw new Error('Pick two different players to compare.');
+      const model = await data.compare(players);
+      await reply.edit({ content: '', components: [], allowedMentions: { parse: [] },
+        files: [new AttachmentBuilder(await renderer.render(model), { name: 'nfl-compare.png', description: `${players[0].displayName} vs ${players[1].displayName}` })] });
+      return;
+    }
     let player;
     try { player = await data.findPlayer(command.query); }
     catch (error) {

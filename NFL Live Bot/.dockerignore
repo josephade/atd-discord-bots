@@ -12,6 +12,8 @@
 !boxscores.js
 !boxscore_overview.js
 !injuries.js
+!standings.js
+!compare_layout.js
 !render.js
 !suggestions.js
 !preview.js

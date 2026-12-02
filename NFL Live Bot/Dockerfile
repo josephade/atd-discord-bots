@@ -13,7 +13,7 @@ WORKDIR /app
 COPY boxscore_overview.js ./
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
-COPY bot.js commands.js data.js render.js suggestions.js preview.js drives.js cards.js games.js games_layout.js boxscores.js injuries.js ./
+COPY bot.js commands.js data.js render.js suggestions.js preview.js drives.js cards.js games.js games_layout.js boxscores.js injuries.js standings.js compare_layout.js ./
 COPY tests ./tests
 RUN npm test \
     && node --check bot.js \

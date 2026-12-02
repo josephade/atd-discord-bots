@@ -325,6 +325,47 @@ class NFLData {
     if (!league?.teams?.length) throw new Error('NFL team directory is unavailable.');
     return league;
   }
+  // "A vs B", "A, B", "A | B", or two bare names split at whichever point resolves both.
+  async comparePlayers(input) {
+    const attempt = async query => {
+      try { return { player: await this.findPlayer(query) }; }
+      catch (error) { return error.suggestions?.length ? { query, suggestions: error.suggestions } : null; }
+    };
+    const explicit = input.split(/\s+(?:vs\.?|v)\s+|\s*[,|]\s*/i).map(s => s.trim()).filter(Boolean);
+    if (explicit.length === 2) {
+      const sides = await Promise.all(explicit.map(attempt));
+      const bad = explicit.find((_, i) => !sides[i]);
+      if (bad) throw new Error(`No current NFL player matches “${bad}”. Try their full name.`);
+      return sides;
+    }
+    if (explicit.length > 2) throw new Error('Compare two players at a time, e.g. !nfl compare Josh Allen vs Patrick Mahomes');
+    const words = input.trim().split(/\s+/);
+    if (words.length < 2) throw new Error('Name two players, e.g. !nfl compare Josh Allen vs Patrick Mahomes');
+    let partial;
+    for (let i = 1; i < words.length; i++) {
+      const sides = await Promise.all([words.slice(0, i).join(' '), words.slice(i).join(' ')].map(attempt));
+      if (sides[0]?.player && sides[1]?.player && sides[0].player.id !== sides[1].player.id) return sides;
+      if (!partial && sides[0] && sides[1] && (sides[0].player || sides[1].player)) partial = sides;
+    }
+    if (partial) return partial;
+    throw new Error('Could not tell the two players apart. Put "vs" between them, e.g. !nfl compare Josh Allen vs Patrick Mahomes');
+  }
+  async teamRecord(team) {
+    if (!team?.id) return '';
+    try { return (await this.json(`${SITE}/teams/${team.id}`, 600000)).team?.record?.items?.[0]?.summary || ''; }
+    catch { return ''; }
+  }
+  async compare(players) {
+    const sides = await Promise.all(players.map(async player => {
+      const [season, record] = await Promise.all([this.season(player), this.teamRecord(player.team)]);
+      return { player, stats: season.stats, games: season.games, record, label: season.label };
+    }));
+    return { type: 'compare', sides, label: sides[0].label };
+  }
+  async standings({ refresh = false } = {}) {
+    const { parseStandings } = require('./standings');
+    return parseStandings(await this.json('https://site.api.espn.com/apis/v2/sports/football/nfl/standings?level=3', refresh ? 0 : 300000));
+  }
   async injuries() {
     const [feed, league] = await Promise.all([this.json(`${SITE}/injuries?limit=1000`, 60000), this.league()]);
     return parseInjuries(feed, league.teams.map(entry => entry.team));
