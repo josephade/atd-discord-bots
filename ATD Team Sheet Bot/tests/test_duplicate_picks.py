@@ -14,6 +14,7 @@ from unittest.mock import AsyncMock
 import unittest
 
 from draft_history import player_key
+import budget_rules
 
 
 def a1(row, col):
@@ -26,7 +27,7 @@ def manager_class():
              or isinstance(n, ast.FunctionDef) and n.name == "_serialized_sheet_write"]
     ns = dict(threading=threading, wraps=wraps, re=re, time=time, player_key=player_key,
               _sheet_write_locks={}, _sheet_write_locks_guard=threading.Lock(),
-              SPREADSHEET_ID="draft", _load_undo=lambda: {},
+              SPREADSHEET_ID="draft", _load_undo=lambda: {}, _load_config=lambda: {}, budget_rules=budget_rules,
               _persist_undo=lambda *args: None,
               EMOJI_TEAM_MAP={"OSU": "Oklahoma State Cowboys", "Other": "Original Team"},
               PLAYER_POSITIONS={"Paul Westphal": "SG", "Michael Porter Jr.": "SF", "New Player": "PG"},
@@ -144,6 +145,40 @@ class DuplicatePicks(unittest.TestCase):
         ok, _ = self.manager.add_player("Original Team", "Paul Westphal")
         self.assertFalse(ok)
         self.assertEqual(self.ws.writes, [])
+
+    def test_same_player_can_be_picked_once_in_each_conference(self):
+        self.manager._conferences = {
+            'East': {'channel_id': 1, 'teams': ['Original Team']},
+            'West': {'channel_id': 2, 'teams': ['Oklahoma State Cowboys']},
+        }
+        ok, _ = self.manager.add_player('Oklahoma State Cowboys', 'Paul Westphal')
+        self.assertTrue(ok)
+        self.assertEqual(self.ws.rows[2][0], 'Paul Westphal')
+        self.assertEqual(self.ws.rows[2][2], 'Paul Westphal')
+        ok, _ = self.manager.add_player('Oklahoma State Cowboys', 'Paul Westphal')
+        self.assertFalse(ok)
+
+    def test_same_conference_duplicate_stays_blocked(self):
+        self.manager._conferences = {
+            'East': {'channel_id': 1, 'teams': ['Original Team', 'Oklahoma State Cowboys']},
+        }
+        ok, _ = self.manager.add_player('Oklahoma State Cowboys', 'Paul Westphal')
+        self.assertFalse(ok)
+        self.assertEqual(self.ws.writes, [])
+
+    def test_player_lookup_and_removal_use_current_conference(self):
+        self.manager._channel_id = 2
+        self.manager._conferences = {
+            'East': {'channel_id': 1, 'teams': ['Original Team']},
+            'West': {'channel_id': 2, 'teams': ['Oklahoma State Cowboys']},
+        }
+        self.assertIsNone(self.manager._find_existing_player('Paul Westphal', self.ws.rows))
+        self.assertEqual(self.manager._find_player_cell('Paul Westphal', self.ws.rows), (None, None))
+        self.manager.add_player('Oklahoma State Cowboys', 'Paul Westphal')
+        self.assertEqual(self.manager._find_existing_player('Paul Westphal', self.ws.rows), 'Oklahoma State Cowboys')
+        self.manager.remove_player('Paul Westphal')
+        self.assertEqual(self.ws.rows[2][0], 'Paul Westphal')
+        self.assertEqual(self.ws.rows[2][2], '')
 
     def test_case_spacing_and_punctuation_are_normalized(self):
         self.ws.rows[2][0] = "Michael Porter Jr."

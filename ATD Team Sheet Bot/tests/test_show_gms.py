@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import AsyncMock, Mock
 
 import budget_rules
+import owner_store
 
 
 class GMVisibilityTests(unittest.IsolatedAsyncioTestCase):
@@ -23,9 +24,12 @@ class GMVisibilityTests(unittest.IsolatedAsyncioTestCase):
                                            100: dict(sheet_id='A', tab='ATD 113'),
                                            101: dict(sheet_id='A', tab='ATD 114')},
                        _load_config=lambda: deepcopy(self.cfg), _save_config=Mock(side_effect=save),
-                       _team_owners={'10': 'Cavaliers', '11': 'Cavaliers', '12': 'Hofstra'},
+                       _owner_data=owner_store.normalize({}), owner_store=owner_store,
                        _command_input_error=lambda *args, **kw: 'Usage: !showgms on/off')
         exec(compile(ast.Module(body=nodes, type_ignores=[]), 'bot.py', 'exec'), self.ns)
+        self.ns['_owners_for_channel'] = lambda channel: owner_store.for_draft(
+            self.ns['_owner_data'], self.ns['_channel_sheet_map'].get(channel))
+        self.ns['_owners_for_channel'](99).update({'10': 'Cavaliers', '11': 'Cavaliers', '12': 'Hofstra'})
         self.ctx = NS(author=NS(id=1), channel=NS(id=99), send=AsyncMock())
 
     async def test_hidden_by_default_and_on_off_persist_per_sheet_across_channels(self):
@@ -55,3 +59,14 @@ class GMVisibilityTests(unittest.IsolatedAsyncioTestCase):
         await self.ns['cmd_showgms'](self.ctx)
         self.assertIn('hidden', self.ctx.send.call_args.args[0])
         self.ns['_save_config'].assert_not_called()
+
+    async def test_same_team_caption_uses_selected_draft_owners(self):
+        self.ns['_owners_for_channel'](101)['20'] = 'Cavaliers'
+        await self.ns['cmd_showgms'](self.ctx, 'on')
+        self.ctx.channel.id = 101
+        await self.ns['cmd_showgms'](self.ctx, 'on')
+        self.assertIn('<@10> / <@11>', self.ns['_teamshot_caption']('Cavaliers', 99))
+        caption = self.ns['_teamshot_caption']('Cavaliers', 101)
+        self.assertIn('<@20>', caption)
+        self.assertNotIn('<@10>', caption)
+        self.assertNotIn('<@11>', caption)

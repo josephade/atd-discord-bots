@@ -24,8 +24,9 @@ class DeveloperSwapTests(unittest.IsolatedAsyncioTestCase):
             if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == '_DEV_SWAP_USER_ID' for t in node.targets):
                 nodes.append(node)
         self.ns = {'_swap_roster': AsyncMock(), '_team_owners': {'12': 'Own Team'}, '_resolve_team_from_emoji': lambda s: None}
+        self.ns['_owners_for_channel'] = lambda channel: self.ns['_team_owners']
         exec(compile(ast.Module(body=nodes, type_ignores=[]), 'bot.py', 'exec'), self.ns)
-        self.ctx = NS(author=NS(id=self.ns['_DEV_SWAP_USER_ID']), send=AsyncMock())
+        self.ctx = NS(author=NS(id=self.ns['_DEV_SWAP_USER_ID']), channel=NS(id=99), send=AsyncMock())
 
     async def test_developer_can_select_any_team_without_claiming_it(self):
         await self.ns['cmd_devswap'](self.ctx, args='Houston Rockets / Michael Porter Jr. / Gus Johnson')

@@ -16,9 +16,11 @@ import requests.exceptions
 import fitz  # PyMuPDF — rasterizes the sheet's own PDF export for !matchup
 from PIL import Image, ImageChops
 from config import DISCORD_TOKEN, DISCORD_CHANNEL_ID, SPREADSHEET_ID, SERVICE_ACCOUNT_FILE, WORKSHEET_NAME, PRICE_REQUIRED, DRAFT_LIST_BOT_ID, TEAM_BUDGET, TIMER_BOT_ID, FLUX_BOT_ID, TRUSTED_BOT_IDS
+from config import PRICE_REQUIRED_CHANNEL_IDS
 from player_positions import PLAYER_POSITIONS
 from draft_history import load_history, player_key
 import budget_rules
+import owner_store
 from roster_prices import read_prices
 from emoji_map import EMOJI_TEAM_MAP, UNICODE_EMOJI_MAP
 
@@ -29,7 +31,7 @@ from emoji_map import EMOJI_TEAM_MAP, UNICODE_EMOJI_MAP
 # a pick the team-sheet scan might miss (wrong column, name typo, etc.),
 # same dual-source pattern Draft List Bot already relies on for its own
 # auto-pick availability check.
-_ADP_SPREADSHEET_ID = "1CQyO93HKc5VlXsqS48dnPlkac153TDDoUsiqyhJwwOI"
+_ADP_SPREADSHEET_ID = "1mMhFPnoye0hAObNyntMLv4IGBS5_6ZVGVCNpQDHndJ4"
 _ADP_TAB_NAME        = "ADP"
 
 
@@ -112,7 +114,11 @@ def _save_owners(owners: dict):
         json.dump(owners, f)
 
 
-_team_owners: dict[str, str] = _load_owners()
+_owner_data = owner_store.normalize(_load_owners())
+
+
+def _owners_for_channel(channel_id):
+    return owner_store.for_draft(_owner_data, _channel_sheet_map.get(channel_id))
 
 
 _config = _load_config()
@@ -408,6 +414,8 @@ class SheetManager:
         self.ws = ws
         self._spreadsheet_id = spreadsheet_id or SPREADSHEET_ID
         self._channel_id = channel_id
+        key = budget_rules.draft_key({'sheet_id': self._spreadsheet_id, 'tab': ws.title})
+        self._conferences = _load_config().get('conference_groups', {}).get(key, {})
         with _sheet_write_locks_guard:
             self._write_lock = _sheet_write_locks.setdefault(
                 (self._spreadsheet_id, ws.id), threading.RLock()
@@ -502,7 +510,26 @@ class SheetManager:
         result = (sum(votes) > len(votes) / 2) if votes else True
         return result
 
-    def _find_existing_player(self, player_name, all_data):
+    def _conference_teams(self, team_name=None):
+        """Return this pick's conference teams, or the channel's conference for queries."""
+        for conference in self._conferences.values():
+            teams = {name.strip().lower() for name in conference['teams']}
+            if team_name is not None:
+                if team_name.strip().lower() in teams:
+                    return teams
+            elif str(self._channel_id) == str(conference.get('channel_id')):
+                return teams
+        return None
+
+    def _team_above(self, row_idx, col_idx, all_data):
+        known = {v.lower(): v for v in EMOJI_TEAM_MAP.values()}
+        for row in reversed(all_data[:row_idx]):
+            candidate = row[col_idx].strip().lower() if col_idx < len(row) else ''
+            if candidate in known:
+                return known[candidate]
+        return None
+
+    def _find_existing_player(self, player_name, all_data, team_name=None):
         """
         Scan all_data for an existing entry matching player_name.
         Returns the team name string if found, or None.
@@ -510,21 +537,19 @@ class SheetManager:
         Strategy: find the cell, then walk upward in the same column until we
         hit a cell whose value matches a known team name from EMOJI_TEAM_MAP.
         """
-        known_teams_lower = {v.lower(): v for v in EMOJI_TEAM_MAP.values()}
         name_lower = player_key(player_name)
+        conference = self._conference_teams(team_name)
 
         for row_idx, row in enumerate(all_data):
             for col_idx, cell in enumerate(row):
                 if name_lower and player_key(cell) == name_lower:
-                    # Walk upward in this column to find the team header
-                    for r in range(row_idx - 1, -1, -1):
-                        candidate = (
-                            all_data[r][col_idx].strip()
-                            if col_idx < len(all_data[r])
-                            else ""
-                        )
-                        if candidate.lower() in known_teams_lower:
-                            return known_teams_lower[candidate.lower()]
+                    existing_team = self._team_above(row_idx, col_idx, all_data)
+                    if conference is not None:
+                        if existing_team and existing_team.lower() in conference:
+                            return existing_team
+                        continue
+                    if existing_team:
+                        return existing_team
                     return "another team"  # found player but couldn't identify team
 
         return None
@@ -577,6 +602,11 @@ class SheetManager:
         (e.g. PF → SF) until an open slot is found.
         bench_only=True skips all starter slots and only tries bench rows.
         """
+        if player_name.casefold() == 'og anunoby':
+            player_name = 'OG Anunoby'
+        elif player_name.casefold() == 'pj brown':
+            player_name = 'PJ Brown'
+        player_name = re.sub(r"(?i)\bamar(['’])e\b", r"Amar\1e", player_name)
         print(f"\n{'─'*50}")
         print(f"[Pick] {player_name} → {team_name} | year={year} price={price} pos_override={position_override} bench_only={bench_only}")
 
@@ -593,7 +623,7 @@ class SheetManager:
 
         # 2. Reject duplicates before selecting a slot or writing any cells.
         # Seasons do not change player identity: each player belongs to one team.
-        existing_team = self._find_existing_player(player_name, all_data)
+        existing_team = self._find_existing_player(player_name, all_data, team_name)
         if existing_team:
             print(f"[Pick] ❌ Duplicate — '{player_name}' already on '{existing_team}'")
             return False, (
@@ -717,12 +747,17 @@ class SheetManager:
         """Scan all_data for player_name (exact then partial), return (row, col)
         1-indexed, or (None, None). col is the player-name column."""
         name_lower = player_name.lower().strip()
+        conference = self._conference_teams()
         for row_idx, row in enumerate(all_data):
             for col_idx, cell in enumerate(row):
+                if conference is not None and (self._team_above(row_idx, col_idx, all_data) or '').lower() not in conference:
+                    continue
                 if cell.strip().lower() == name_lower:
                     return row_idx + 1, col_idx + 1
         for row_idx, row in enumerate(all_data):
             for col_idx, cell in enumerate(row):
+                if conference is not None and (self._team_above(row_idx, col_idx, all_data) or '').lower() not in conference:
+                    continue
                 if name_lower in cell.strip().lower():
                     return row_idx + 1, col_idx + 1
         return None, None
@@ -947,7 +982,7 @@ _MENTION_EMOJI_PAIR_RE = re.compile(
 )
 _YEAR_RE         = re.compile(r"'?(\d{2})-(\d{2})\b|(\d{4})-(\d{4})\b|(\d{4})-(\d{2})\b|\b(19\d{2}|20[0-4]\d)\b|'(\d{2})\b|\b(\d{2})'|\b(\d{2})\b")
 _PRICE_RE        = re.compile(r'\(?(-?\$\d+(?:\.\d+)?|\$-\d+(?:\.\d+)?)\)?|\((\d+(?:\.\d+)?)\)|\b(\d+(?:\.\d+)?)\$')
-_PICK_RE         = re.compile(r'^\s*\d+\.\s*')
+_PICK_RE         = re.compile(r'^\s*\d+\s*[.:]\s*')
 _BENCH_POS_RE    = re.compile(r'\bBench\s+(PG|SG|SF|PF|C)\b', re.IGNORECASE)
 _BENCH_RE        = re.compile(r'\bBench\b', re.IGNORECASE)
 _POSITION_RE     = re.compile(r'\b(PG|SG|SF|PF|C)\b', re.IGNORECASE)
@@ -1099,7 +1134,8 @@ def parse_message(content):
     player = re.sub(r'\s+-\s+', ' ', player)                 # collapse stray dashes (space-dash-space only, preserves hyphenated names)
     player = player.strip('.,;: ')                            # strip trailing punctuation
     player = re.sub(r'\s+', ' ', player).strip()
-    player = player.title()
+    player = {'og anunoby': 'OG Anunoby', 'pj brown': 'PJ Brown'}.get(player.casefold(), player.title())
+    player = re.sub(r"(?i)\bamar(['’])e\b", r"Amar\1e", player)
 
     if not player:
         return None, "Could not find a player name in the message."
@@ -1171,7 +1207,7 @@ _COMMAND_INPUT_HELP = {
     "removeteam": ("a GM mention", "@GM", "@theflightmike"),
     "draftmatrix": ("a spreadsheet ID or URL", "[spreadsheet ID or URL]", ""),
     "matchup": ("two team emojis", "[ATD <draft number>] <team emoji> <team emoji>", ":OSU: :Pacers:"),
-    "teamshot": ("a team emoji", "[ATD <draft number>] <team emoji>", ":OSU:"),
+    "teamshot": ("a current-ATD team emoji", "<team emoji>", ":OSU:"),
 }
 
 
@@ -1411,6 +1447,11 @@ async def on_message(message):
         return
 
     print(f"[Parse] ✅ emoji={data['emoji_name']} team={data['team']} player={data['player']} year={data['year']} price={data['price']} bench_only={data['bench_only']}")
+
+    # Timer Bot owns the missing-price response in these budget channels.
+    # Never reserve/write the player before a corrected priced submission.
+    if message.channel.id in PRICE_REQUIRED_CHANNEL_IDS and not data.get('price'):
+        return
 
     # Price is mandatory for this draft theme
     if PRICE_REQUIRED and not data.get('price'):
@@ -1888,10 +1929,12 @@ async def cmd_sheetundo(ctx):
 class ClaimApprovalView(discord.ui.View):
     """Buttons for commissioner to approve/deny a team claim."""
 
-    def __init__(self, user: discord.Member, team_name: str):
+    def __init__(self, user: discord.Member, team_name: str, channel_id: int):
         super().__init__(timeout=300)
         self.user = user
         self.team_name = team_name
+        self.channel_id = channel_id
+        self.draft_key = budget_rules.draft_key(_channel_sheet_map.get(channel_id))
         self.message = None
 
     @discord.ui.button(label="Approve", style=discord.ButtonStyle.success)
@@ -1901,6 +1944,10 @@ class ClaimApprovalView(discord.ui.View):
             await interaction.response.send_message("❌ Only commissioners can approve.", ephemeral=True)
             return
         uid = str(self.user.id)
+        if self.draft_key != budget_rules.draft_key(_channel_sheet_map.get(self.channel_id)):
+            await interaction.response.send_message('The channel now uses another draft. Submit a fresh claim there.', ephemeral=True)
+            return
+        _team_owners = _owners_for_channel(self.channel_id)
         # Check if team is already claimed by someone else
         for existing_uid, existing_team in _team_owners.items():
             if existing_team == self.team_name and existing_uid != uid:
@@ -1908,7 +1955,7 @@ class ClaimApprovalView(discord.ui.View):
                     f"❌ **{self.team_name}** is already claimed by <@{existing_uid}>.", ephemeral=True)
                 return
         _team_owners[uid] = self.team_name
-        _save_owners(_team_owners)
+        _save_owners(_owner_data)
         for item in self.children:
             item.disabled = True
         await interaction.response.edit_message(view=self)
@@ -1923,7 +1970,8 @@ class ClaimApprovalView(discord.ui.View):
         for item in self.children:
             item.disabled = True
         await interaction.response.edit_message(view=self)
-        await interaction.followup.send(f"❌ Claim denied for **{self.user.display_name}**.")
+        await interaction.followup.send(
+            f"❌ Claim denied for **{self.user.display_name}** by **{interaction.user.display_name}**.")
 
     async def on_timeout(self):
         for item in self.children:
@@ -1963,6 +2011,10 @@ async def cmd_claimteam(ctx, *, emoji_input: str = ""):
         await ctx.send(f"❌ Unrecognised emoji **:{emoji_name}:**. Add it to `emoji_map.py` first.")
         return
 
+    if not budget_rules.draft_key(_channel_sheet_map.get(ctx.channel.id)):
+        await ctx.send('Link this channel with `!setsheet` before claiming a team.')
+        return
+    _team_owners = _owners_for_channel(ctx.channel.id)
     uid = str(ctx.author.id)
 
     # Already owns this team?
@@ -1976,7 +2028,7 @@ async def cmd_claimteam(ctx, *, emoji_input: str = ""):
             await ctx.send(f"❌ **{team_name}** is already claimed by <@{existing_uid}>.")
             return
 
-    view = ClaimApprovalView(ctx.author, team_name)
+    view = ClaimApprovalView(ctx.author, team_name, ctx.channel.id)
     view.message = await ctx.send(
         f"🏀 **{ctx.author.display_name}** wants to claim **{team_name}**.\n"
         f"A commissioner must approve or deny.",
@@ -1988,6 +2040,7 @@ async def cmd_claimteam(ctx, *, emoji_input: str = ""):
 async def cmd_myteam(ctx):
     """!myteam — Show which team you own."""
     uid = str(ctx.author.id)
+    _team_owners = _owners_for_channel(ctx.channel.id)
     team = _team_owners.get(uid)
     if team:
         await ctx.send(f"You own **{team}**.")
@@ -2012,6 +2065,10 @@ async def cmd_assignteam(ctx, *, args: str = ""):
         )
         return
 
+    if not budget_rules.draft_key(_channel_sheet_map.get(ctx.channel.id)):
+        await ctx.send('Link this channel with `!setsheet` before assigning teams.')
+        return
+    _team_owners = _owners_for_channel(ctx.channel.id)
     assigned = []
     errors = []
 
@@ -2057,7 +2114,7 @@ async def cmd_assignteam(ctx, *, args: str = ""):
             assigned.append(f"<@{uid_str}> → **{team_name}**")
 
     if assigned:
-        _save_owners(_team_owners)
+        _save_owners(_owner_data)
 
     msg = ""
     if assigned:
@@ -2070,6 +2127,7 @@ async def cmd_assignteam(ctx, *, args: str = ""):
 @bot.command(name='removeteam')
 async def cmd_removeteam(ctx, *, target: str):
     """!removeteam @user — Remove a user's team ownership (commissioner only)."""
+    _team_owners = _owners_for_channel(ctx.channel.id)
     member = ctx.message.mentions[0] if ctx.message.mentions else None
     if not member:
         try:
@@ -2086,20 +2144,21 @@ async def cmd_removeteam(ctx, *, target: str):
         await ctx.send(f"❌ **{member.display_name}** doesn't own any team.")
         return
 
-    _save_owners(_team_owners)
+    _save_owners(_owner_data)
     await ctx.send(f"✅ Removed **{member.display_name}**'s ownership of **{team}**.")
 
 
 @bot.command(name='resetteams')
 async def cmd_resetteams(ctx):
     """!resetteams — Remove all team ownership assignments (commissioner only)."""
+    _team_owners = _owners_for_channel(ctx.channel.id)
     if not _team_owners:
         await ctx.send("No team assignments to clear.")
         return
 
     count = len(_team_owners)
     _team_owners.clear()
-    _save_owners(_team_owners)
+    _save_owners(_owner_data)
     await ctx.send(f"✅ Cleared **{count}** team assignment{'s' if count != 1 else ''}.")
 
 
@@ -2144,7 +2203,7 @@ _DEV_SWAP_USER_ID = 681833601830354944
 @bot.command(name='swap')
 async def cmd_swap(ctx, *, args: str):
     """Swap players/slots on the caller's claimed team."""
-    team_name = _team_owners.get(str(ctx.author.id))
+    team_name = _owners_for_channel(ctx.channel.id).get(str(ctx.author.id))
     if not team_name:
         await ctx.send("? You haven't claimed a team. Use `!claimteam <:YourEmoji:>` first.")
         return
@@ -2299,7 +2358,7 @@ async def _swap_roster(ctx, args: str, team_name: str, current_sheet_only: bool 
 async def cmd_addyear(ctx, *, args: str):
     """!addyear Player Name '06 — Add or update a player's year on your team."""
     uid = str(ctx.author.id)
-    team_name = _team_owners.get(uid)
+    team_name = _owners_for_channel(ctx.channel.id).get(uid)
     if not team_name:
         await ctx.send("❌ You haven't claimed a team. Use `!claimteam <:YourEmoji:>` first.")
         return
@@ -2790,12 +2849,23 @@ async def cmd_teams(ctx):
         await ctx.send("No teams configured in `emoji_map.py` yet.")
         return
     lines = [f"**:{k}:** → {v}" for k, v in sorted(EMOJI_TEAM_MAP.items())]
-    embed = discord.Embed(
-        title="Configured Team Emojis",
-        description="\n".join(lines),
-        color=discord.Color.blue(),
-    )
-    await ctx.send(embed=embed)
+    # One embed holds at most 6000 characters, so page the list.
+    per_page = 40
+    pages = [lines[i:i + per_page] for i in range(0, len(lines), per_page)]
+    embeds = []
+    for page in pages:
+        embed = discord.Embed(
+            title="Configured Team Emojis",
+            description="\n".join(page),
+            color=discord.Color.blue(),
+        )
+        embed.set_footer(text=f"{len(lines)} team emojis")
+        embeds.append(embed)
+    if len(embeds) == 1:
+        await ctx.send(embed=embeds[0])
+        return
+    view = AvailablePlayersView(embeds)
+    view.message = await ctx.send(embed=embeds[0], view=view)
 
 
 @bot.command(name='find')
@@ -2813,6 +2883,10 @@ async def cmd_find(ctx, *, player_name: str):
         m = await _get_manager_async(ch_id)
         if m:
             managers_to_try.append((ch_id, m))
+
+    current_manager = await _get_manager_async(ctx.channel.id)
+    if current_manager and current_manager._conference_teams() is not None:
+        managers_to_try = [(ctx.channel.id, current_manager)]
 
     if not managers_to_try:
         await ctx.send("❌ No sheet mappings configured.")
@@ -2993,6 +3067,9 @@ async def cmd_available(ctx, *, position: str):
     # Find team headers and collect player names from their 10 roster rows
     drafted = set()
     known_teams_lower = {v.lower() for v in EMOJI_TEAM_MAP.values()}
+    conference = manager._conference_teams()
+    if conference is not None:
+        known_teams_lower &= conference
     loop = asyncio.get_event_loop()
     try:
         async with ctx.channel.typing():
@@ -3019,7 +3096,8 @@ async def cmd_available(ctx, *, position: str):
     # a failure here shouldn't block the command, just fall back to the team
     # sheet alone (same resilience Draft List Bot's dual-source check has).
     try:
-        adp_taken = await loop.run_in_executor(None, _fetch_adp_taken_names)
+        adp_taken = (await loop.run_in_executor(None, _fetch_adp_taken_names)
+                     if conference is None else set())
     except Exception as exc:
         print(f"[available] ADP sheet check failed, continuing with team sheet only: {exc}")
         adp_taken = set()
@@ -3362,52 +3440,43 @@ def _teamshot_caption(team_name, channel_id):
     caption = f'**{team_name}**'
     key = budget_rules.draft_key(_channel_sheet_map.get(channel_id))
     if key is not None and _load_config().get('show_gms', {}).get(key) is True:
-        owners = [f'<@{uid}>' for uid, team in _team_owners.items() if team == team_name and str(uid).isdigit()]
+        owners = [f'<@{uid}>' for uid, team in _owners_for_channel(channel_id).items() if team == team_name and str(uid).isdigit()]
         caption += '\n**GM:** '+(' / '.join(owners) if owners else 'Unassigned')
     return caption
 
 
 @bot.command(name='teamshot', aliases=['roster'])
 async def cmd_teamshot(ctx, *, args: str = ''):
-    """Post a real screenshot of one team's cells from the Google Sheet.
-    Usage: !teamshot <emoji> (uses this channel's mapped sheet) or
-    !teamshot ATD <num> <emoji> (works from ANY channel, by tab name, so it
-    doesn't need this channel to be sheet-mapped)."""
-    m = re.match(r'(?i)^ATD\s*(\d+)\s+(\S+)\s*$', args.strip())
+    """!teamshot <emoji> — screenshot the current ATD; older drafts use Win Bot !team."""
+    m = re.match(r'(?i)^ATD\s*(\d+)(?:\s+(.+))?$', args.strip())
     if m:
-        draft_num = m.group(1)
-        team_raw = m.group(2)
-
-        target = f"ATD {draft_num}".upper()
-        lookup_channel_id = next(
-            (ch_id for ch_id, entry in _channel_sheet_map.items()
-             if entry.get("tab", "").upper().startswith(target)),
-            None,
+        team_query = (m.group(2) or '<team name>').replace('`', '')
+        await ctx.send(
+            f"For older ATDs, use **ATD Win Bot**: `!team ATD {m.group(1)} {team_query}`.\n"
+            "`!teamshot <team emoji>` is for the **current ATD**.",
+            allowed_mentions=discord.AllowedMentions.none())
+        return
+    parts = args.split()
+    if len(parts) != 1:
+        await ctx.send(
+            "❌ Current ATD: `!teamshot <team emoji>`.\n"
+            "Older ATDs: use ATD Win Bot’s `!team ATD <number> <team name>`."
         )
-        if lookup_channel_id is None:
-            await ctx.send(f"❌ No tracked sheet found for **ATD {draft_num}**.")
-            return
-    else:
-        parts = args.split()
-        if len(parts) != 1:
-            await ctx.send(
-                "❌ Usage: `!teamshot <team emoji>` "
-                "or `!teamshot ATD <num> <team emoji>` (any channel)"
-            )
-            return
-        team_raw = parts[0]
+        return
+    team_raw = parts[0]
 
-        lookup_channel_id = ctx.channel.id
-        if isinstance(ctx.channel, discord.Thread) and ctx.channel.parent_id == 934054851485270016:
-            lookup_channel_id = ctx.channel.parent_id
+    lookup_channel_id = ctx.channel.id
+    if isinstance(ctx.channel, discord.Thread) and ctx.channel.parent_id == 934054851485270016:
+        lookup_channel_id = ctx.channel.parent_id
 
     team_name, _ = _resolve_team_name_from_emoji(team_raw)
 
     manager = await _get_manager_async(lookup_channel_id)
     if manager is None:
         await ctx.send(
-            "❌ No sheet mapping configured for this channel. Use `!addchannel` or `!setsheet` first, "
-            "or specify the draft directly: `!teamshot ATD <num> <emoji>`."
+            "❌ The current ATD's roster sheet is not linked in this channel. "
+            "Ask a commissioner to configure it with `!addchannel` or `!setsheet`.\n"
+            "For an older ATD, use ATD Win Bot’s `!team ATD <number> <team name>`."
         )
         return
 

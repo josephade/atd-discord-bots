@@ -15,6 +15,9 @@ WORKSHEET_NAME = os.getenv('WORKSHEET_NAME', 'Sheet1')
 # Set PRICE_REQUIRED=true in .env / Fly.io secrets to require a price on every pick.
 # Leave unset (or false) for drafts where price is optional.
 PRICE_REQUIRED = os.getenv('PRICE_REQUIRED', '').lower() in ('1', 'true', 'yes')
+PRICE_REQUIRED_CHANNEL_IDS = {
+    int(x) for x in os.getenv('PRICE_REQUIRED_CHANNEL_IDS', '').split(',') if x.strip()
+}
 
 # Total budget each team starts with, for the "remaining budget" line on !roster.
 TEAM_BUDGET = int(os.getenv('TEAM_BUDGET', '100'))

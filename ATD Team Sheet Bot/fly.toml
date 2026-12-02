@@ -1,6 +1,9 @@
 app = "atd-team-sheet-bot"
 primary_region = "ewr"
 
+[env]
+  PRICE_REQUIRED_CHANNEL_IDS = "934052208624930848"
+
 [deploy]
   strategy = "immediate"
 

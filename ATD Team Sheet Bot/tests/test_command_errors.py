@@ -108,6 +108,7 @@ class CommandErrorTests(unittest.IsolatedAsyncioTestCase):
         manager = NS(_call=Mock(return_value=[["OSU", "Year"], ["Jimmy Butler", ""]]),
                      _find_team_cell=Mock(return_value=(1, 1)))
         self.ns.update(_team_owners={"1": "OSU"}, _get_manager=Mock(return_value=manager),
+            _owners_for_channel=lambda channel: {"1": "OSU"},
             _channel_sheet_map={123: {}}, _find_roster_slot=lambda *args: ({"name": "Jimmy Butler", "offset": 1}, None),
             gspread=NS(utils=NS(rowcol_to_a1=lambda *args: "B2")), _friendly_sheet_error=str)
         return manager

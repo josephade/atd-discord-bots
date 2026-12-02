@@ -41,7 +41,7 @@ class RosterAliasTests(unittest.IsolatedAsyncioTestCase):
         exec(compile(ast.Module(body=[caption, function], type_ignores=[]), 'bot.py', 'exec'), ns)
         self.assertIs(bot.get_command('roster'), bot.get_command('teamshot'))
         for command in ('roster', 'teamshot'):
-            for args in ('<:Cavs:1234>', 'ATD 113 <:Cavs:1234>'):
+            for args in ('<:Cavs:1234>',):
                 ctx = NS(channel=NS(id=99, typing=typing), send=AsyncMock())
                 await bot.get_command(command).callback(ctx, args=args)
                 call = ctx.send.call_args.kwargs
@@ -52,3 +52,31 @@ class RosterAliasTests(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn('<@', call['content'])
                 call['file'].close()
         await bot.close()
+
+    async def test_historical_query_redirects_to_win_bot_without_reading_sheets(self):
+        tree = ast.parse((Path(__file__).resolve().parents[1]/'bot.py').read_text(encoding='utf-8'))
+        fn = next(n for n in tree.body if isinstance(n,ast.AsyncFunctionDef) and n.name == 'cmd_teamshot')
+        fn.decorator_list=[]
+        ns=dict(discord=discord,re=re,_get_manager_async=AsyncMock())
+        exec(compile(ast.Module(body=[fn],type_ignores=[]),'bot.py','exec'),ns)
+        for args in ('ATD 68 Oregon Ducks','ATD 113 <:Cavs:1234>'):
+            ctx=NS(send=AsyncMock())
+            await ns['cmd_teamshot'](ctx,args=args)
+            text=ctx.send.call_args.args[0]
+            self.assertIn('!team '+args,text)
+            self.assertIn('current ATD',text)
+            self.assertNotIn('!teamshot ATD',text)
+        ns['_get_manager_async'].assert_not_awaited()
+
+    async def test_usage_does_not_advertise_historical_teamshot(self):
+        tree=ast.parse((Path(__file__).resolve().parents[1]/'bot.py').read_text(encoding='utf-8'))
+        fn=next(n for n in tree.body if isinstance(n,ast.AsyncFunctionDef) and n.name=='cmd_teamshot')
+        fn.decorator_list=[]
+        ns=dict(discord=discord,re=re)
+        exec(compile(ast.Module(body=[fn],type_ignores=[]),'bot.py','exec'),ns)
+        ctx=NS(send=AsyncMock())
+        await ns['cmd_teamshot'](ctx,args='')
+        text=ctx.send.call_args.args[0]
+        self.assertIn('!teamshot <team emoji>',text)
+        self.assertIn('!team ATD',text)
+        self.assertNotIn('!teamshot ATD',text)
