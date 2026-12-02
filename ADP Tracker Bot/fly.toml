@@ -3,6 +3,9 @@ app = "atd-adp-tracker-bot"
 kill_signal = "SIGINT"
 kill_timeout = 30
 
+[env]
+  PRICE_REQUIRED_CHANNEL_IDS = "934052208624930848"
+
 [vm]
   size = "shared-cpu-1x"
   memory = 256

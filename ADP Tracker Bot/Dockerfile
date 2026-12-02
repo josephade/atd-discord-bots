@@ -8,5 +8,6 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
+RUN python -m unittest test_budget_gate -v
 
 CMD ["python", "avg_draft_position.py"]

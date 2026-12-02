@@ -41,6 +41,14 @@ NAME_COL_LETTER = os.getenv("NAME_COLUMN", "A").upper()
 # Only pairs where both vars are set are registered.
 
 DISCORD_TOKEN = need("DISCORD_TOKEN")
+PRICE_REQUIRED_CHANNEL_IDS = {
+    int(x) for x in os.getenv('PRICE_REQUIRED_CHANNEL_IDS', '').split(',') if x.strip()
+}
+PICK_PRICE_RE = re.compile(
+    r'\(?([-−]?\$\s*[-−]?\d+(?:\.\d+)?)\)?'
+    r'|\(([-−]?\d+(?:\.\d+)?)\)'
+    r'|(?<![\w.])([-−]?\d+(?:\.\d+)?)\$'
+)
 
 channel_to_col_letter: dict[int, str] = {}
 n = 1
@@ -149,6 +157,11 @@ async def on_message(message: discord.Message):
 
     if pick_num is None:
         await message.add_reaction("❓")
+        return
+
+    # Do not track picks Timer Bot rejects for omitting a budget price.
+    # $0, negative prices and prices inside brackets remain valid.
+    if message.channel.id in PRICE_REQUIRED_CHANNEL_IDS and not PICK_PRICE_RE.search(raw):
         return
 
     match = find_best_match(raw)
