@@ -1,4 +1,5 @@
 from known_nicknames import resolve_known_nickname
+from functools import lru_cache
 
 POSITIONS = ["PG", "SG", "SF", "PF", "C"]
 
@@ -38,6 +39,41 @@ def _resolve_roster_name(name: str, roster: list[str]):
     if len(candidates) > 1:
         return None, f"**{name}** is ambiguous — could be {', '.join(candidates)}. Use a fuller name."
     return None, None
+
+
+def _split_players(tokens, roster, nicknames):
+    """Find five roster players, allowing spaces inside each full name."""
+    @lru_cache(maxsize=None)
+    def resolve(start, end):
+        token = ' '.join(tokens[start:end])
+        player = _lookup_declared_nickname(token, nicknames)
+        if not player:
+            player, error = _resolve_roster_name(token, roster)
+            if error:
+                return None
+        if not player:
+            known = resolve_known_nickname(token)
+            if known:
+                player, _ = _resolve_roster_name(known, roster)
+        return player
+
+    @lru_cache(maxsize=None)
+    def search(start, left):
+        if left == 0:
+            return [()] if start == len(tokens) else []
+        results = {}
+        for end in range(start + 1, len(tokens) - left + 2):
+            player = resolve(start, end)
+            if not player:
+                continue
+            for tail in search(end, left - 1):
+                found = ((' '.join(tokens[start:end]), player),) + tail
+                results.setdefault(tuple(p for _, p in found), found)
+                if len(results) > 1:
+                    return list(results.values())
+        return list(results.values())
+
+    return search(0, 5)
 
 
 def parse_rotation_body(lines: list[str], roster: list[str]):
@@ -80,10 +116,18 @@ def parse_rotation_body(lines: list[str], roster: list[str]):
                 f"or `<minutes> PG SG SF PF C` (5 players)."
             )
         if len(tokens) != 6:
-            return None, None, (
-                f"Line `{line}` needs exactly 5 players after the minutes "
-                f"(PG SG SF PF C) — found {len(tokens) - 1}."
-            )
+            matches = _split_players(tokens[1:], roster, nicknames)
+            if len(matches) != 1:
+                detail = ('More than one lineup matches.' if matches else
+                          'I could not identify five players from this team’s roster.')
+                return None, None, (
+                    f"{detail} Line: `{line}`. Use full roster names or define unique "
+                    "nicknames with `Nick=Full Name`, then list PG SG SF PF C after the minutes."
+                )
+            segments.append({'minutes': int(tokens[0]), 'positions': {
+                pos: {'nickname': token, 'player': player}
+                for pos, (token, player) in zip(POSITIONS, matches[0])}})
+            continue
 
         minutes = int(tokens[0])
         positions = {}

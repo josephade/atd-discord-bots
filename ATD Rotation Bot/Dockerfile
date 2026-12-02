@@ -14,5 +14,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY bot.py config.py emoji_map.py team_colors.py sheets.py storage.py parser.py render.py known_nicknames.py ./
+COPY tests/ ./tests/
+RUN python -m unittest discover -s tests -v
 
 CMD ["python", "bot.py"]

@@ -101,16 +101,26 @@ def render_rotation_card(team_name: str, colors: dict, player_totals: list[dict]
     TITLE_H = 56
     SECTION_GAP = 24
     SUBTITLE_H = 32
+    row_font = _load_font(15)
+    row_font_bold = _load_font(15, bold=True)
+    measure = ImageDraw.Draw(Image.new('RGB', (1, 1)))
 
-    name_col_w = 240
+    def text_width(value, font):
+        box = measure.textbbox((0, 0), value, font=font)
+        return box[2] - box[0]
+
+    name_col_w = max([240] + [text_width(row['player'], row_font_bold) + 24 for row in player_totals])
     pos_col_w = 76
     total_col_w = 76
     grid_widths = [name_col_w] + [pos_col_w] * 5 + [total_col_w]
     grid_w = sum(grid_widths)
 
     seg_minutes_col_w = 84
-    seg_name_col_w = 112
-    seg_widths = [seg_minutes_col_w] + [seg_name_col_w] * 5
+    # Full names can be much wider than the single-word nicknames used by
+    # older rotations. Measure each position independently and keep padding.
+    seg_widths = [seg_minutes_col_w] + [
+        max([112] + [text_width(seg['positions'][pos]['nickname'], row_font) + 24
+                     for seg in segments]) for pos in POSITIONS]
     seg_w = sum(seg_widths)
 
     content_w = max(grid_w, seg_w)
@@ -164,14 +174,14 @@ def render_rotation_card(team_name: str, colors: dict, player_totals: list[dict]
 
     _draw_centered(draw, "Min", ss[0] + seg_minutes_col_w // 2, y, header_font, accent)
     for i, pos in enumerate(POSITIONS):
-        _draw_centered(draw, pos, ss[1 + i] + seg_name_col_w // 2, y, header_font, accent)
+        _draw_centered(draw, pos, ss[1 + i] + seg_widths[1 + i] // 2, y, header_font, accent)
     y += HEADER_H
 
     for seg in segments:
         _draw_centered(draw, str(seg["minutes"]), ss[0] + seg_minutes_col_w // 2, y + 5, row_font_bold, text)
         for i, pos in enumerate(POSITIONS):
             nickname = seg["positions"][pos]["nickname"]
-            _draw_centered(draw, nickname, ss[1 + i] + seg_name_col_w // 2, y + 5, row_font, text)
+            _draw_centered(draw, nickname, ss[1 + i] + seg_widths[1 + i] // 2, y + 5, row_font, text)
         y += ROW_H
 
     if logo_bytes:
