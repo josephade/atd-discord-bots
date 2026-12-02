@@ -10,6 +10,7 @@ const { Boxscores } = require('./boxscores');
 const { Injuries } = require('./injuries');
 const { Salaries } = require('./salary');
 const { Standings } = require('./standings');
+const { mvpPayload } = require('./mvp');
 const { Picks } = require('./picks');
 const { createAccess } = require('./access');
 const { helpPayload, HELP_ID } = require('./help');
@@ -130,6 +131,22 @@ client.on('messageCreate', async message => {
     } catch (error) {
       console.error('NBA standings:', error.message);
       const body = { content: `Could not load standings: ${error.message}`.slice(0, 1900), components: [], allowedMentions: { parse: [] } };
+      if (reply) await reply.edit(body).catch(console.error);
+      else await message.reply(body).catch(console.error);
+    } finally { busy.delete(key); }
+    return;
+  }
+  if (command.command === 'mvp') {
+    if (busy.has(key)) return;
+    busy.add(key);
+    let reply;
+    try {
+      reply = await message.reply('Loading the MVP Ladder…');
+      const ladder = await data.mvp();
+      await reply.edit(mvpPayload(await renderer.render({ type: 'mvp', ladder, timeZone: process.env.GAMES_TIME_ZONE || 'Europe/Dublin' }), ladder));
+    } catch (error) {
+      console.error('NBA MVP:', error.message);
+      const body = { content: `Could not load the MVP Ladder: ${error.message}`.slice(0, 1900), components: [], allowedMentions: { parse: [] } };
       if (reply) await reply.edit(body).catch(console.error);
       else await message.reply(body).catch(console.error);
     } finally { busy.delete(key); }

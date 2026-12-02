@@ -8,6 +8,7 @@ const { salaryHTML } = require('./salary');
 const { last10HTML } = require('./last10_layout');
 const { compareHTML } = require('./compare_layout');
 const { standingsHTML } = require('./standings');
+const { mvpHTML } = require('./mvp');
 const { picksHTML } = require('./picks');
 const { boxscoreHTML } = require('./boxscores');
 const { injuriesHTML } = require('./injuries');
@@ -78,6 +79,7 @@ function html(model) {
   if (model.type === 'last10') return last10HTML(model);
   if (model.type === 'compare') return compareHTML(model);
   if (model.type === 'standings') return standingsHTML(model);
+  if (model.type === 'mvp') return mvpHTML(model);
   if (['back', 'quarters', 'shots'].includes(model.face)) return backHTML(model);
   const { player, stats = {} } = model;
   const color = /^[a-f0-9]{6}$/i.test(player.team?.color) ? `#${player.team.color}` : '#128de2';

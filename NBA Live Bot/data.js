@@ -1,6 +1,6 @@
 const { gameBreakdown } = require('./breakdown');
 const { parseInjuries } = require('./injuries');
-const SITE = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba';
+const SITE = 'https://site.web.api.espn.com/apis/site/v2/sports/basketball/nba';
 const WEB = 'https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba';
 const normalize = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 function editDistance(a, b) {
@@ -224,7 +224,15 @@ class NBAData {
   async findTeam(query) {
     // Discord sends selected custom emoji as <:name:id>; match on the emoji name.
     const emoji = query.trim().match(/^<a?:([^:>]+):\d+>$/);
-    const q = normalize(emoji ? emoji[1] : query);
+    const registry = require('./team_emojis.json');
+    const registered = emoji && Object.entries(registry).find(([, value]) => value.match(/:(\d+)>$/)?.[1] === query.trim().match(/:(\d+)>$/)?.[1]);
+    const raw = registered ? registered[0] : emoji ? emoji[1] : query;
+    const key = normalize(raw.replace(/^nba[_-]team[_-]/i, ''));
+    const aliases = { cavs: 'clevelandcavaliers', sixers: 'philadelphia76ers', philly: 'philadelphia76ers',
+      blazers: 'portlandtrailblazers', dubs: 'goldenstatewarriors', gsw: 'goldenstatewarriors',
+      nyk: 'newyorkknicks', nop: 'neworleanspelicans', sas: 'sanantoniospurs', uta: 'utahjazz',
+      was: 'washingtonwizards', pho: 'phoenixsuns', brk: 'brooklynnets' };
+    const q = aliases[key] || key;
     if (!q) throw new Error('Include a team. Example: !nba schedule Lakers');
     const teams = (await this.league()).teams.map(entry => entry.team);
     const names = team => [team.displayName, team.abbreviation, team.shortDisplayName, team.name, team.location].filter(Boolean).map(normalize);
@@ -435,7 +443,34 @@ class NBAData {
   }
   async standings({ refresh = false } = {}) {
     const { parseStandings } = require('./standings');
-    return parseStandings(await this.json('https://site.api.espn.com/apis/v2/sports/basketball/nba/standings', refresh ? 0 : 300000));
+    return parseStandings(await this.json('https://site.web.api.espn.com/apis/v2/sports/basketball/nba/standings', refresh ? 0 : 300000));
+  }
+  async page(url, ttl) {
+    const cached = this.cache.get(url);
+    if (cached && cached.expires > Date.now()) return cached.data;
+    const res = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'ATD-NBA-Live/1.0', Accept: 'text/html' } });
+    if (!res.ok) throw new Error(`NBA.com returned HTTP ${res.status}. Try again shortly.`);
+    const data = await res.text();
+    this.cache.set(url, { data, expires: Date.now() + ttl });
+    return data;
+  }
+  async mvp() {
+    const { CATEGORY, ladderEditions, parseLadder } = require('./mvp');
+    // The ladder is published weekly, so an hour's cache keeps NBA.com requests rare.
+    const editions = ladderEditions(await this.page(CATEGORY, 3600000));
+    let ladder;
+    // Pre-season "watchlist" editions have no numbered ranking; skip to the latest real one.
+    for (const url of editions.slice(0, 3)) {
+      ladder = parseLadder(await this.page(url, 3600000), url);
+      if (ladder.entries.length >= 5) break;
+    }
+    if (!ladder || ladder.entries.length < 5) throw new Error('No Kia MVP Ladder ranking is available yet.');
+    const [players, league] = await Promise.all([this.players().catch(() => []), this.league().catch(() => ({ teams: [] }))]);
+    const byName = new Map(players.map(p => [normalize(p.displayName), p]));
+    const teams = new Map(league.teams.map(({ team }) => [normalize(team.displayName), team]));
+    const logo = (name, player) => (teams.get(normalize(name)) || player?.team)?.logos?.[0]?.href;
+    const enrich = e => { const p = byName.get(normalize(e.name)); return { ...e, headshot: p?.headshot?.href, logo: logo(e.team, p) }; };
+    return { ...ladder, entries: ladder.entries.map(enrich), others: ladder.others.map(enrich) };
   }
   async teamRecord(team) {
     if (!team?.id) return '';

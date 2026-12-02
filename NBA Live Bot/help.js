@@ -27,6 +27,7 @@ function helpPayload({ page = 'overview', prefix = '!', seconds = 30, avatar } =
     teams: [
       { name: 'Injury Reports', value: example('nba injury Lakers', `Injury details and expected return.\nUse \`${prefix}nba injury\` to choose a team.`) },
       { name: 'Standings', value: example('nba standings', 'Conference standings with East / West buttons.') },
+      { name: 'MVP Race', value: example('nba mvp', 'The latest NBA.com Kia MVP Ladder top 10, with weekly movement.') },
       { name: 'Salary & Cap Space', value: example('nba salary Lakers', 'Payroll, salary cap, tax, and aprons. Browse later seasons with the buttons.') },
       { name: 'Draft Picks', value: example('nba picks Lakers', `2027–2030 ownership, protections, and swaps.\n\`${prefix}nba pick Lakers\` also works.`) },
     ],
@@ -36,7 +37,7 @@ function helpPayload({ page = 'overview', prefix = '!', seconds = 30, avatar } =
     .setTitle(tabs[page])
     .setDescription(page === 'overview' ? 'Your NBA courtside companion. Choose a category below.' : 'Copy an example below to get started.')
     .addFields(fields[page])
-    .setFooter({ text: page === 'teams' ? 'ESPN data • Draft picks: dated RealGM snapshot • Feeds may be delayed' : 'Full player names or ESPN IDs work • Feeds may be delayed' });
+    .setFooter({ text: page === 'teams' ? 'ESPN data • MVP: NBA.com Kia MVP Ladder • Draft picks: dated RealGM snapshot' : 'Full player names or ESPN IDs work • Feeds may be delayed' });
   if (avatar && page === 'overview') embed.setThumbnail(avatar);
   const row = new ActionRowBuilder().addComponents(Object.entries(tabs).map(([key, label]) =>
     new ButtonBuilder().setCustomId(`${HELP_ID}${key}`).setLabel(label)

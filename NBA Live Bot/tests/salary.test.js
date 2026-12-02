@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { parse } = require('../commands');
 const { parseContracts, salaryModel, salaryHTML, bbrefCode } = require('../salary');
+const { NBAData } = require('../data');
 
 const page = `<table id="contracts"><thead><tr><th>x</th></tr><tr><th data-stat="player" scope="col">Player</th><th data-stat="y1" scope="col">2026-27</th><th data-stat="y2" scope="col">2027-28</th><th data-stat="y3" scope="col">2028-29</th></tr></thead><tbody>
 <tr><th data-stat="player"><a href="#">Luka Don&#269;i&#263;</a></th><td class="right " data-stat="y1">$49,800,000</td><td class="right " data-stat="y2">$53,784,000</td><td class="right salary-pl" data-stat="y3">$57,768,000</td></tr>
@@ -13,6 +14,15 @@ const page = `<table id="contracts"><thead><tr><th>x</th></tr><tr><th data-stat=
 test('nba salary parses a team and requires one', () => {
   assert.deepEqual(parse('nba salary Lakers'), { command: 'salary', query: 'Lakers' });
   assert.throws(() => parse('nba salary'), /Include a team/);
+});
+
+test('salary accepts the Cavaliers server emoji and portable NBA app emojis', async () => {
+  const data = new NBAData();
+  data.league = async () => ({ teams: [{ team: { id: '5', name: 'Cavaliers', abbreviation: 'CLE', displayName: 'Cleveland Cavaliers' } }] });
+  for (const query of ['<:Cavs:1363958206073667666>', '<a:Cavs:123456>', ':Cavs:', 'Cavs', 'CLE', '<:nba_team_cle:123456>', require('../team_emojis.json').CLE]) {
+    assert.equal((await data.findTeam(query)).id, '5', query);
+  }
+  await assert.rejects(data.findTeam('<:UnknownTeam:123456>'), /No NBA team matches/);
 });
 
 test('payroll parser reads seasons, options, names and the team total row', () => {

@@ -41,6 +41,10 @@ function parse(raw, now = new Date()) {
     if (tokens.length !== 1) throw new Error('Use !nba standings, then the West / East buttons to switch conference.');
     return { command: 'standings' };
   }
+  if (command === 'nba' && tokens[0]?.toLowerCase() === 'mvp') {
+    if (tokens.length !== 1) throw new Error('Use !nba mvp to see the latest Kia MVP Ladder.');
+    return { command: 'mvp' };
+  }
   if (command === 'nba' && tokens[0]?.toLowerCase() === 'compare') {
     const query = tokens.slice(1).join(' ');
     if (!query) throw new Error('Name two players, e.g. !nba compare LeBron James vs Stephen Curry');
