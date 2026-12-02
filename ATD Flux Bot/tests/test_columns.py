@@ -4,7 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import Mock, AsyncMock
 from columns import prepare_round_columns, column_letter
-from overrides import plan_values
+from overrides import select_plan, plan_values
 
 
 class FluxColumnTests(unittest.TestCase):
@@ -72,7 +72,8 @@ class FluxCommandTests(unittest.IsolatedAsyncioTestCase):
                 get_all_values=Mock(return_value=rows), update_cell=Mock(), update=Mock())
         ns = dict(discord=NS(Member=NS), has_commish_role=lambda user: True, get_ws=lambda channel: (NS(id='sheet'), ws),
                   log=Mock(), prepare_round_columns=prepare_round_columns, column_letter=column_letter,
-                  load_plan=Mock(return_value=None), plan_values=plan_values, mark_applied=Mock(), OVERRIDES_FILE='test-plan.json',
+                  load_plan=Mock(return_value=None), select_plan=select_plan, plan_values=plan_values, mark_applied=Mock(), OVERRIDES_FILE='test-plan.json',
+                  prepare_scheduled_plan=Mock(return_value=None), mark_scheduled_applied=Mock(), SCHEDULES_FILE='test-schedule.json',
                   ROUND_2_TEMPLATE='base={VAL}', ROUND_3_PLUS_TEMPLATE='base={VAL};previous={PREV}')
         exec(compile(ast.Module(body=nodes, type_ignores=[]), 'flux_bot.py', 'exec'), ns)
         return ns, ws, NS(author=NS(id=1), channel=NS(id=99), send=AsyncMock())
@@ -103,3 +104,16 @@ class FluxCommandTests(unittest.IsolatedAsyncioTestCase):
         await ns['flux'](ctx, 3)
         self.assertEqual(ws.update.call_args.args, ('G2:G3', [[20.070139298493], ['base=D;previous=F']]))
         ns['mark_applied'].assert_called_once_with('test-plan.json', plan, 'G')
+
+    async def test_scheduled_increases_are_written_and_marked_only_after_freezing(self):
+        rows = [['Position', 'Player', 'ADP', 'Value', 'Round 2', 'Round 3', 'Round 4'],
+                ['Wing', 'Larry Bird', 1, 36, 36, 36, 36], ['Guard', 'Other Player', 2, 10, 10, 10, 10]]
+        ns, ws, ctx = self.namespace(rows)
+        plan = dict(id='east-round-5', status='pending', channel_id=99, spreadsheet_id='sheet', worksheet_gid=123, round=5, vol=3,
+                    players=[dict(player='Larry Bird', previous_price=36, target_price=38, drop=-2, value=38.123456789)])
+        ns['prepare_scheduled_plan'].return_value = plan
+        ns['mark_scheduled_applied'].side_effect = lambda *args: self.assertTrue(ws.spreadsheet.batch_update.called)
+        await ns['flux'](ctx, 3)
+        self.assertEqual(ws.update.call_args.args, ('H2:H3', [[38.123456789], ['base=D;previous=G']]))
+        ns['mark_scheduled_applied'].assert_called_once_with('test-schedule.json', plan, 'H')
+        ns['mark_applied'].assert_not_called()
