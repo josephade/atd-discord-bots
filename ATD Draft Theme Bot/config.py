@@ -40,7 +40,7 @@ POOL_TAB_NAME        = os.getenv('POOL_TAB_NAME', 'ADP')
 # Reads the SAME live price sheet ATD Flux Bot writes to (a new "Round N"
 # column each time the commish runs !flux there) — this bot never writes to
 # it, only reads. Defaults match ATD Flux Bot's own .env for this league.
-FLUX_SPREADSHEET_ID = os.getenv('FLUX_SPREADSHEET_ID', '1CQyO93HKc5VlXsqS48dnPlkac153TDDoUsiqyhJwwOI')
+FLUX_SPREADSHEET_ID = os.getenv('FLUX_SPREADSHEET_ID', '1mMhFPnoye0hAObNyntMLv4IGBS5_6ZVGVCNpQDHndJ4')
 FLUX_WORKSHEET_GID  = int(os.getenv('FLUX_WORKSHEET_GID', '255290723'))
 
 # ── Google Sheets: team sheet / results ──────────────────────────────────────

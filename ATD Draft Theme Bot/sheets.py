@@ -163,6 +163,58 @@ def load_prices(spreadsheet_id: str, tab_name: str) -> dict[str, float]:
     return prices
 
 
+def load_thanos_pool(spreadsheet_id, tab_name):
+    from flux_rules import key, amount
+    rows = _client().open_by_key(spreadsheet_id).worksheet(tab_name).get_all_values()
+    if not rows or len(rows[0])<4 or key(rows[0][1])!='player' or key(rows[0][3])!='value':
+        raise ValueError('Thanos requires the ADP layout: Position / Player / ADP / Value in A:D.')
+    result={}
+    for index,row in enumerate(rows[1:],1):
+        name=row[1].strip() if len(row)>1 else ''
+        if not name:continue
+        price=amount(row[3]) if len(row)>3 else None
+        if price is None:raise ValueError(f'{name} has no valid displayed ADP Value price.')
+        if key(name) in result:raise ValueError(f'Duplicate ADP player: {name}. Fix it before starting.')
+        result[key(name)]=dict(player=name,price=float(price),row=index)
+    return result
+
+
+def ensure_thanos_board(spreadsheet_id,tab_name,draft_id,pool):
+    """Use the existing ADP in place; never duplicate or rewrite its values."""
+    book=_client().open_by_key(spreadsheet_id);board=book.worksheet(tab_name)
+    names=board.col_values(2)
+    for record in pool.values():
+        row=record['row']
+        if row>=len(names) or names[row]!=record['player']:
+            raise ValueError('The ADP was reordered after the starting pool was saved. Restore its player row order before starting.')
+    metadata=book.fetch_sheet_metadata(params={
+        'ranges':["'"+tab_name.replace("'","''")+"'!A1:A"+str(len(names))],
+        'includeGridData':True,'fields':'sheets(properties(sheetId),data(startRow,rowMetadata(hiddenByUser)))'})
+    hidden=[]
+    for sheet in metadata.get('sheets',[]):
+        if sheet.get('properties',{}).get('sheetId')!=board.id:continue
+        for block in sheet.get('data',[]):
+            hidden.extend(block.get('startRow',0)+i for i,row in enumerate(block.get('rowMetadata',[])) if row.get('hiddenByUser'))
+    return dict(sheet=spreadsheet_id,tab=tab_name,gid=board.id,initially_hidden_rows=hidden,
+                url=f'https://docs.google.com/spreadsheets/d/{spreadsheet_id}/edit#gid={board.id}')
+
+
+def set_thanos_snap(board,pool,selected,hidden):
+    """Hide/restore snapped rows in the configured ADP without touching cells."""
+    from flux_rules import key
+    book=_client().open_by_key(board['sheet']);ws=book.get_worksheet_by_id(board['gid'])
+    names=ws.col_values(2)
+    ranges=[]
+    for name in selected:
+        record=pool[name];row=record['row']
+        if row>=len(names) or key(names[row])!=key(record['player']):
+            raise ValueError('The ADP was reordered. Restore its original row order before retrying.')
+        ranges.append(dict(updateDimensionProperties=dict(
+            range=dict(sheetId=ws.id,dimension='ROWS',startIndex=row,endIndex=row+1),
+            properties=dict(hiddenByUser=bool(hidden or row in board.get('initially_hidden_rows',[]))),fields='hiddenByUser')))
+    if ranges:book.batch_update({'requests':ranges})
+
+
 def load_flux_rule_rows(source):
     return _client().open_by_key(source['sheet']).worksheet(source['tab']).get_all_values(value_render_option='FORMATTED_VALUE')
 

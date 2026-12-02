@@ -119,7 +119,7 @@ async def toggle(bot, draft_id, actor_id, enabled):
     async with draft_lock(draft_id):
         ctx = DraftContext(bot, draft_id)
         draft = ctx.draft
-        if not draft or draft['theme'] not in ('anon_budget_draft', 'anon_draft'):
+        if not draft or draft['theme'] not in ('anon_budget_draft', 'anon_draft','thanos'):
             raise ValueError('Select an Anonymous Budget or Anonymous Draft.')
         if draft['status'] != 'active':
             raise ValueError('The draft must be active. Timer controls do not resume a manually paused draft.')
@@ -175,7 +175,7 @@ async def notify_current(ctx, enabled):
 
 def window_info(draft, timestamp=None):
     import time as clock_time
-    if draft['theme'] != 'anon_budget_draft' or draft['status'] != 'active' or not draft['settings'].get('timer_window_et', True):
+    if draft['theme'] not in ('anon_budget_draft','thanos') or draft['status'] != 'active' or not draft['settings'].get('timer_window_et', True):
         return None
     now = clock_time.time() if timestamp is None else timestamp
     local = datetime.fromtimestamp(now, ET)

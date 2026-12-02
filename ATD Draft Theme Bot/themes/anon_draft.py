@@ -227,6 +227,12 @@ class AnonDraftTheme(Theme):
             await self._open_pick_for_team(ctx, team_idx, pick_number, force=True)
             return f"✅ Manually opened pick #{pick_number} for team {teams[team_idx]['logo']}."
 
+    def _timer_minutes(self, ctx, team, pick_number):
+        return anon_clock.minutes(self._settings(ctx), pick_number, len(ctx.state['teams']), team.get('skip_count', 0))
+
+    def _pick_instructions(self,ctx):
+        return f"DM me your pick: `{self._submission_format(ctx)}`"
+
     async def _open_pick_for_team(self, ctx: DraftContext, team_idx: int, pick_number: int, force: bool = False) -> None:
         state = ctx.state
         team = state['teams'][team_idx]
@@ -254,7 +260,7 @@ class AnonDraftTheme(Theme):
                 await self._skip_locked(ctx, team_idx, entry, 'An earlier skipped pick is still owed, so this turn was automatically skipped too.')
                 return
 
-            if anon_clock.minutes(settings, pick_number, len(state['teams']), team.get('skip_count', 0)) <= 0:
+            if self._timer_minutes(ctx, team, pick_number) <= 0:
                 await self._skip_locked(ctx, team_idx, entry, 'Skip penalties leave no time on this turn, so it was automatically skipped.')
                 return
 
@@ -266,7 +272,7 @@ class AnonDraftTheme(Theme):
         team['timer_pick_number'] = pick_number
         ctx.save_state(state)
 
-        minutes = anon_clock.minutes(settings, pick_number, len(state['teams']), team.get('skip_count', 0))
+        minutes = self._timer_minutes(ctx, team, pick_number)
         # Recover legacy queued duo proposals that were saved before their
         # main clock existed. Time already spent agreeing must still count.
         if not is_new and entry.get('proposal') and team.get('timer_deadline') is None:
@@ -300,7 +306,7 @@ class AnonDraftTheme(Theme):
                 f"🏀 **Pick #{pick_number} — you're on the clock!**\n"
                 f"Your team: {team['logo']}\n"
                 + self._budget_note(ctx, team) + clock_note +
-                f"DM me your pick: `{self._submission_format(ctx)}`",
+                self._pick_instructions(ctx),
                 embed=turn_card,
             )
 
@@ -687,7 +693,13 @@ class AnonDraftTheme(Theme):
 
         results_channel_id = ctx.state.get('timer_channel_id') or _RESULTS_CHANNEL_ID
         results_channel = ctx.bot.get_channel(results_channel_id)
-        if results_channel:
+        if entry.get('public_message_id'):
+            # Thanos: the GM's own numbered line is the public announcement.
+            fresh = ctx.state
+            fresh['announcement_revision'] = fresh.get('announcement_revision', 0) + 1
+            fresh['last_pick_message_id'] = entry['public_message_id']
+            ctx.save_state(fresh)
+        elif results_channel:
             options = {}
             if entry.get('skipped') and not entry.get('skip_message_id') and hasattr(results_channel, 'history'):
                 try:
@@ -988,7 +1000,7 @@ class AnonDraftTheme(Theme):
             deadline = team.get('timer_deadline')
             if deadline is None:
                 minutes = (team.pop('paused_timer_seconds') / 60 if 'paused_timer_seconds' in team else
-                           anon_clock.minutes(settings, pick_number, len(teams), team.get('skip_count', 0)))
+                           self._timer_minutes(ctx,team,pick_number))
                 self._start_team_timer(ctx, state, team_idx, minutes)
                 self._restore_proposal(ctx, team_idx, pick_number)
                 resumed += 1

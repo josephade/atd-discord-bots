@@ -9,6 +9,8 @@ from themes.base import DraftContext, draft_lock
 
 
 def hold_for_round(ctx, state, round_number):
+    if ctx.draft['theme']=='thanos':
+        return False  # This theme never runs Flux, even after a generic setting edit.
     if (not state.get('timer_channel_id') or not ctx.settings.get('require_flux', True)
             or round_number <= state.get('flux_ready_round', 1)):
         return False

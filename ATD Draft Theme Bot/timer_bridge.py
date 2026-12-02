@@ -9,11 +9,13 @@ import themes
 import anon_clock
 from themes.base import DraftContext, draft_lock
 
-MODES = {'partner_draft': 'partner', 'anon_budget_draft': 'anon'}
+MODES = {'partner_draft': 'partner', 'anon_budget_draft': 'anon', 'thanos': 'anon'}
 _runner = None
 
 
 def snapshot(draft):
+    if draft['theme']=='thanos':
+        return themes.get_theme('thanos').clock_snapshot(DraftContext(None,draft['id']))
     state = draft['state']
     now=time.time()
     settings = themes.get_theme(draft['theme'])._settings(DraftContext(None, draft['id']))
@@ -96,7 +98,7 @@ async def skip_turn(bot, draft_id, payload):
         draft = db.get_draft(draft_id)
         if not draft or draft['status'] != 'active':
             raise ValueError('The draft must be active before skipping a turn.')
-        if draft['theme'] != 'anon_budget_draft':
+        if draft['theme'] not in ('anon_budget_draft','thanos'):
             raise ValueError('Manual !timerskip is currently available for Anonymous Budget drafts.')
         state = draft['state']
         if request_id and request_id in state.get('skip_request_ids', []):
@@ -189,7 +191,11 @@ def create_app(bot, key):
                     return web.json_response({'error': str(exc)}, status=400)
             else:
                 await expire(bot, draft_id, str(payload.get('token', '')))
-        return web.json_response(snapshot(db.get_draft(draft_id)))
+        data = snapshot(db.get_draft(draft_id))
+        # GM names and spending are public in Thanos only, and only on request.
+        if request.query.get('board') and draft['theme'] == 'thanos':
+            data['board'] = themes.get_theme('thanos').board(DraftContext(None, draft_id))
+        return web.json_response(data)
 
     app = web.Application(client_max_size=32768)
     app.router.add_get('/picklist-members', picklist_members)

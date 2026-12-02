@@ -184,7 +184,7 @@ PLAYER_POSITIONS = {
     "Alvin Robertson":           "SG/PG",
     "Carl Braun":                "SG/PG",
     "Jon McGlocklin":            "SG",
-    "Phil Smith":                "SG/PG",
+    "Phil Smith":                "SG",
     "Fred Brown":                "SG/PG",
     "John Starks":               "SG/PG",
     "JR Smith":                  "SG/PG",

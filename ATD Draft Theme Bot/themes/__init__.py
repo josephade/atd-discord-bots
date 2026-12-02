@@ -9,8 +9,12 @@ from .anon_draft import AnonDraftTheme
 from .anon_budget_draft import AnonBudgetDraftTheme
 from .nation_flux import NationFluxTheme
 from .auto_draft import AutoDraftTheme
+from .forced_starter import ForcedStarterTheme
+from .thanos import ThanosTheme
 
 REGISTRY: dict[str, Theme] = {
+    ThanosTheme.key: ThanosTheme(),
+    ForcedStarterTheme.key: ForcedStarterTheme(),
     PackDraftTheme.key: PackDraftTheme(),
     PartnerDraftTheme.key: PartnerDraftTheme(),
     AnonDraftTheme.key: AnonDraftTheme(),

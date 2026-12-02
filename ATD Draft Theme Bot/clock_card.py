@@ -12,6 +12,8 @@ def clock_embed(data):
     current = data.get('current')
     if data.get('finished'):
         text = 'All picks and makeups are finished. The commissioner can reveal the draft.'
+    elif data.get('waiting_for_stage'):
+        text = data['waiting_for_stage']
     elif data.get('waiting_for_flux'):
         upcoming = data['waiting_for_flux']
         text = (f'**Round {upcoming - 1} finished.**\n\n'
@@ -38,9 +40,12 @@ def clock_embed(data):
                         '**Overnight pause: midnight to 10:00 AM ET** (no timer time used).\n'
                         f"Pick deadline after the pause: **{current['deadline_et']}**.")
         text = (f'{current["logo"]} **is on the clock!**\n\n**Round {current["round"]} of {data["rounds"]}{pick_note}**\n'
-                f'{timing}\n'
-                'Submit your pick/list privately to ATD Draft Theme Bot.')
+                f'{timing}\n' +
+                (f"Submit here: `{current.get('pick') or 1}. :YourEmoji: Player Name $Price Year`" if data.get('public_picks') else
+                 'Submit your pick/list privately to ATD Draft Theme Bot.'))
+    if data.get('phase_note'):
+        text += '\n\n'+data['phase_note']
     if data.get('window_notice'):
         text += '\n\n'+data['window_notice']['text']
-    return discord.Embed(title='Anonymous Partner Draft' if data['mode'] == 'partner' else 'Anonymous Budget Draft',
+    return discord.Embed(title=data.get('title') or ('Anonymous Partner Draft' if data['mode'] == 'partner' else 'Anonymous Budget Draft'),
                          description=text, color=0x3498DB)

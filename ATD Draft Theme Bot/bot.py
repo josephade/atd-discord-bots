@@ -62,7 +62,7 @@ _ET = ZoneInfo('America/New_York')
 
 
 async def _apply_night_pause(draft: dict):
-    if draft['theme'] in ('anon_draft', 'anon_budget_draft'):
+    if draft['theme'] in ('anon_draft', 'anon_budget_draft', 'forced_starter','thanos'):
         return  # These clocks exclude closed hours; drafting stays open.
     theme = themes.get_theme(draft['theme'])
     draft_ctx = DraftContext(bot, draft['id'])
@@ -119,7 +119,7 @@ async def _morning_resume():
 async def _anonymous_clock_cards():
     import clock_presenter
     for draft in db.list_drafts():
-        if draft['theme'] == 'anon_budget_draft' and (draft['status'] in ('active', 'paused') or draft['state'].get('theme_clock_card')):
+        if draft['theme'] in ('anon_budget_draft','thanos') and (draft['status'] in ('active', 'paused') or draft['state'].get('theme_clock_card')):
             try:
                 await clock_presenter.publish(bot, draft['id'])
             except Exception:
@@ -485,6 +485,45 @@ async def cmd_theme(ctx, action: str = '', *, rest: str = ''):
     """!theme <list|drafts|create|adddrafter|settings|start|status|pause|resume|reveal|teams|lists|history|setlist|makeup|extend|waiver|available|chances|nudge|closeround> ..."""
     action = action.lower()
 
+    if action in ('pool', 'points', 'close', 'preview', 'duo', 'trio'):
+        parts = rest.split(maxsplit=1)
+        draft = _resolve_draft(parts[0]) if parts else None
+        if not draft or draft['theme'] != 'forced_starter':
+            await ctx.send(f'Use `!theme {action} <Forced Starter draft ID>`' +
+                           (' followed by player names, one per line.' if action == 'pool' else '.'))
+            return
+        if not ctx.guild or ctx.guild.id != draft['guild_id'] or ctx.channel.id != OWNER_REPORT_CHANNEL_ID:
+            await ctx.send(f'Use Forced Starter admin commands in <#{OWNER_REPORT_CHANNEL_ID}>. Lists stay private.')
+            return
+        theme = themes.get_theme('forced_starter')
+        draft_ctx = DraftContext(bot, draft['id'])
+        try:
+            if action in ('duo', 'trio'):
+                result = await theme.set_duo(draft_ctx, ctx.message.mentions)
+            elif action == 'pool':
+                if len(parts) == 1:
+                    result = theme.pool_text(draft_ctx)
+                else:
+                    result = await theme.set_pool(draft_ctx, parts[1])
+            elif action == 'points':
+                result = await theme.points_report(draft_ctx)
+            elif action == 'preview':
+                result = await theme.preview(draft_ctx)
+            else:
+                result = await theme.close(draft_ctx)
+            await _send_chunked(ctx, result)
+        except ValueError as exc:
+            await ctx.send(str(exc))
+        return
+
+    if action in ('phase','snapped'):
+        draft=_resolve_draft(rest)
+        if not draft or draft['theme']!='thanos' or not ctx.guild or draft['guild_id']!=ctx.guild.id:
+            await ctx.send(f'Use `!theme {action} <Thanos draft ID>` in its server.')
+            return
+        await _send_chunked(ctx,themes.get_theme('thanos').report(DraftContext(bot,draft['id']),snapped=action=='snapped'))
+        return
+
     if action == 'timer':
         if ctx.author.id != OWNER_ID:
             return
@@ -493,7 +532,7 @@ async def cmd_theme(ctx, action: str = '', *, rest: str = ''):
             await ctx.send('Usage: `!theme timer <draft ID> <Timer Bot channel ID>` before starting the draft.')
             return
         draft = _resolve_draft(parts[0])
-        if not draft or draft['theme'] not in ('anon_budget_draft', 'partner_draft'):
+        if not draft or draft['theme'] not in ('anon_budget_draft', 'partner_draft','thanos'):
             await ctx.send('Choose an Anonymous Budget or Partner draft.')
             return
         if draft['status'] != 'setup':
@@ -504,7 +543,7 @@ async def cmd_theme(ctx, action: str = '', *, rest: str = ''):
             await ctx.send('Choose a draft channel in the same server that this bot can access.')
             return
         db.update_draft_state(draft['id'], {'timer_channel_id': channel.id})
-        mode = 'partner' if draft['theme'] == 'partner_draft' else 'anon'
+        mode = 'thanos' if draft['theme']=='thanos' else 'partner' if draft['theme'] == 'partner_draft' else 'anon'
         await ctx.send(f'Timer channel linked. In <#{channel.id}>, run `!timermode {mode}` then `!timerlink {draft["id"]}` before starting Theme Bot.')
         return
 
@@ -550,6 +589,17 @@ async def cmd_theme(ctx, action: str = '', *, rest: str = ''):
         draft = _resolve_draft(parts[0])
         if not draft:
             await ctx.send('❌ Draft not found.')
+            return
+        if draft['theme'] == 'forced_starter' and draft['state'].get('forced_opened'):
+            await ctx.send('Forced Starter participants are locked after submissions open. Existing lists were kept.')
+            return
+        if draft['theme'] == 'forced_starter':
+            try:
+                result = await themes.get_theme('forced_starter').register_teams(
+                    DraftContext(bot, draft['id']), parts[1] if len(parts) > 1 else '', ctx.message.mentions)
+                await ctx.send(result)
+            except ValueError as exc:
+                await ctx.send(str(exc))
             return
         member = ctx.message.mentions[0]
         existing = db.get_drafter_by_user(draft['id'], member.id)
@@ -742,6 +792,9 @@ async def cmd_theme(ctx, action: str = '', *, rest: str = ''):
         if not draft:
             await ctx.send('Usage: `!theme lists <draft_id_or_name> [round#]`')
             return
+        if draft['theme'] == 'forced_starter' and (not ctx.guild or ctx.guild.id != draft['guild_id'] or ctx.channel.id != OWNER_REPORT_CHANNEL_ID):
+            await ctx.send(f'View private Forced Starter lists in <#{OWNER_REPORT_CHANNEL_ID}>.')
+            return
         theme = themes.get_theme(draft['theme'])
         result = await theme.current_round_lists(DraftContext(bot, draft['id']), round_arg)
         await _send_chunked(ctx, result)
@@ -767,7 +820,11 @@ async def cmd_theme(ctx, action: str = '', *, rest: str = ''):
             await ctx.send('❌ Draft not found.')
             return
         theme = themes.get_theme(draft['theme'])
-        result = await theme.admin_submit_list(DraftContext(bot, draft['id']), parts[1], parts[2])
+        if draft['theme'] == 'forced_starter':
+            if not ctx.guild or ctx.guild.id != draft['guild_id'] or ctx.channel.id != OWNER_REPORT_CHANNEL_ID:
+                await ctx.send(f'Use Forced Starter admin commands in <#{OWNER_REPORT_CHANNEL_ID}>. Lists stay private.')
+                return
+        result = await theme.admin_submit_list(DraftContext(bot, draft['id'], message=ctx.message), parts[1], parts[2])
         await ctx.send(result)
         return
 
@@ -997,7 +1054,7 @@ async def cmd_anontimers(ctx, *, draft_ref: str = ''):
     draft = _resolve_draft(draft_ref) if draft_ref else _resolve_draft_for_channel(ctx.channel.id)
     if not draft and not draft_ref:
         matches = [d for d in db.list_drafts(guild_id=ctx.guild.id, status='active')
-                   if d['theme'] in ('anon_draft', 'anon_budget_draft') and d['state'].get('timer_channel_id') == ctx.channel.id]
+                   if d['theme'] in ('anon_draft', 'anon_budget_draft','thanos') and d['state'].get('timer_channel_id') == ctx.channel.id]
         draft = matches[0] if len(matches) == 1 else None
     if not draft or draft['guild_id'] != ctx.guild.id:
         await ctx.send('Specify the draft: `!timeron <draft ID>` or `!timeroff <draft ID>`.')
@@ -1950,6 +2007,33 @@ async def cmd_suspectstatus(ctx, draft_id: int):
     await cmd_suspects.callback(ctx,draft_ref=str(draft_id))
 
 
+@bot.command(name='suspectstats')
+async def cmd_suspectstats(ctx, *, draft_ref: str = ''):
+    """Owner-only private aggregate report: !suspectstats <draft ID>."""
+    if ctx.author.id != OWNER_ID:
+        return
+    if not ctx.guild or ctx.channel.id != OWNER_REPORT_CHANNEL_ID:
+        await ctx.send('Use your private admin channel for `!suspectstats <draft ID>`.')
+        return
+    if ctx.channel.permissions_for(ctx.guild.default_role).view_channel:
+        await ctx.send('Hide this channel from @everyone before viewing suspect statistics.')
+        return
+    import suspects
+    draft = _resolve_draft(draft_ref)
+    if not draft or draft['guild_id'] != ctx.guild.id or draft['theme'] not in suspects.ANON_THEMES:
+        await ctx.send('Choose an anonymous draft in this server. Example: `!suspectstats 30` for ATD 114.')
+        return
+    from suspect_report import render_report
+    stats = db.suspect_statistics(draft['id'], include_gms=True)
+    for gm in stats['gms']:
+        member = ctx.guild.get_member(gm['user_id'])
+        if member:
+            gm['name'] = member.name
+    picture = await asyncio.to_thread(render_report, draft['name'], stats)
+    await ctx.send(file=discord.File(picture, filename='suspect-stats.png'),
+                   allowed_mentions=discord.AllowedMentions.none())
+
+
 @bot.command(name='suspects')
 async def cmd_suspects(ctx, *, draft_ref: str = ''):
     """Owner-only private penalty ledger: !suspects <draft ID>."""
@@ -1966,28 +2050,34 @@ async def cmd_suspects(ctx, *, draft_ref: str = ''):
         await ctx.send('Usage: `!suspects <draft ID>` for a draft in this server.')
         return
     import suspects
-    summary = suspects.win_deduction_summary(draft)
-    lines = [f'**Wins lost — {draft["name"]}**']
-    for entry in summary:
-        names = ' / '.join(f'<@{uid}>' for uid in entry['member_ids'])
-        lines.extend(['', f'**{names} — −{entry["total_wins"]} wins**'])
-        if entry['caught_wins']:
-            lines.append(f'• Caught by a correct suspect: −{entry["caught_wins"]} wins')
-        if entry['market_wins']:
-            quantity = entry['bought_guesses']
-            label = 'guess' if quantity == 1 else 'guesses'
-            lines.append(f'• Bought {quantity} extra {label}: −{entry["market_wins"]} wins')
-    if not summary:
-        lines.append('No GMs have lost wins from suspects or market purchases.')
-    await _send_chunked(ctx, '\n'.join(lines))
+    from suspect_report import render_penalties, load_catch_logos
+    data = suspects.penalty_report(draft)
+    saved_names = {d['user_id']: d['display_name'] for d in db.list_drafters(draft['id'])}
+    def gm_name(uid):
+        member = ctx.guild.get_member(uid)
+        return member.name if member else saved_names.get(uid) or str(uid)
+    for entry in data['summary']:
+        entry['names'] = [gm_name(uid) for uid in entry['member_ids']]
+    for catch in data['catches']:
+        catch['target_name'] = gm_name(catch['target_id'])
+        catch['guesser_name'] = gm_name(catch['guesser_id'])
+    logos = await load_catch_logos(data['catches'])
+    picture = await asyncio.to_thread(render_penalties, draft['name'], data, logos)
+    await ctx.send(file=discord.File(picture, filename='suspect-penalties.png'),
+                   allowed_mentions=discord.AllowedMentions.none())
 
 
 @bot.command(name='pick')
 async def cmd_pick(ctx, *, text: str = ''):
     """!pick <player> — make your pick (Pack Draft, Anonymous Draft)."""
-    if not _dm_only(ctx):
-        return
-    resolved = _resolve_active_drafter(ctx.author.id)
+    if ctx.guild:
+        import public_picks
+        try:resolved=public_picks.resolve(ctx.guild.id,ctx.channel.id,ctx.author.id)
+        except ValueError as exc:
+            await ctx.send(str(exc));return
+        if resolved is None:return
+    else:
+        resolved = _resolve_active_drafter(ctx.author.id)
     if not resolved:
         await ctx.send("You're not in an active draft right now.")
         return
@@ -2037,6 +2127,19 @@ async def cmd_airreact(ctx):
     theme = themes.get_theme(draft['theme'])
     reply = await theme.air_react(DraftContext(bot, draft['id']), drafter)
     await ctx.send(reply)
+
+
+@bot.command(name='mylist')
+async def cmd_mylist(ctx):
+    """Show the GM's own Forced Starter ballot privately, including after close."""
+    if not _dm_only(ctx):
+        return
+    resolved = _resolve_makeup_drafter(ctx.author.id)
+    if not resolved or resolved[0]['theme'] != 'forced_starter':
+        await ctx.send('You are not registered in a current Forced Starter session.')
+        return
+    draft, drafter = resolved
+    await ctx.send(await themes.get_theme('forced_starter').on_status(DraftContext(bot, draft['id']), drafter))
 
 
 @bot.command(name='list')
@@ -2387,6 +2490,31 @@ async def cmd_submitroster(ctx, *, text: str = ''):
     await theme.on_roster_submitted(draft_ctx, drafter)
 
 
+@bot.command(name='thanoshelp')
+async def cmd_thanoshelp(ctx):
+    embed=discord.Embed(title='Thanos Draft',color=0x9B59B6,
+        description='No Flux. R1–5: $100 cap and normal budget snake. After R5: 150 undrafted ADP players snap. '
+                    'R6–8: roundless, ADP only, no cap. After everyone has eight players: unsnap. '
+                    'R9–10: roundless, off-ADP players allowed for $0. Players keep their starting prices.')
+    embed.add_field(name='GM commands',inline=False,
+        value='In the selection channel: `1. :YourEmoji: Player Name $Price Year` — your team emoji is required; year is optional.\n'
+              '`!status` — phase, roster count and spending. `!mypicks` / `!myteam` — your players.\n'
+              'Duos/trios: any teammate can post the team’s pick.\n'
+              'Draft List: after the owner enables Thanos mode, DM that bot `!setlist` with ranked player/price lines. No `!fluxpick`.')
+    embed.add_field(name='Commissioner setup',inline=False,
+        value='`!theme create thanos <name>`\n`!setteams <ID>` followed by lottery-ordered logo/GM lines (owner private channel).\n'
+              '`!theme timer <ID> <selection channel ID>`\nIn selection: `!timermode thanos`, then `!timerlink <ID>`.\n'
+              '`!theme start <ID>` — uses the existing ADP sheet and the normal timer (60/45/30 minutes)\n'
+              'Draft List owner: `!draftmode thanos <ID>` enables lists for all registered GMs.')
+    embed.add_field(name='Controls',inline=False,
+        value='`!theme phase <ID>` · `!theme snapped <ID>` · `!theme available <ID>`\n'
+              '`!theme pause <ID>` / `!theme resume <ID>` (also retries held board transitions)\n'
+              '`!timerboard` in selection — who is on the clock and who picks next.\n'
+              '`!timerskip` in selection, or owner `!anonpick <ID> <team logo/number> <player> [year] $price` in the private channel.\n'
+              'Roundless priority: least spent → fewest players → earliest last pick → lottery slot. Teams with owed picks must make them up before receiving another roundless turn.')
+    await ctx.send(embed=embed)
+
+
 @bot.command(name='help')
 async def cmd_help(ctx):
     embed = discord.Embed(
@@ -2399,6 +2527,9 @@ async def cmd_help(ctx):
                           '`!guessesleft` — names of GMs with guesses remaining; no team identities. '
                           'Correct catch: −5 wins before seeding; −10 percentage points of playoff odds after seeding. '
                           '5-win penalties continue through voting; `!suspectseeding <draft ID>` switches to the 16-team playoff pool and 10-point odds penalties. Guesses close at official GM reveal. `!suspects <draft ID>` — owner-only private penalty ledger.',
+                    inline=False)
+    embed.add_field(name='Suspect statistics (owner)',
+                    value='`!suspectstats <draft ID>` — private admin channel: guesses used, correct/incorrect, accuracy, extra guesses bought and total market win cost.',
                     inline=False)
     embed.add_field(
         name='Drafting',
@@ -2652,6 +2783,28 @@ async def _handle_dm_shortcut(message: discord.Message):
         await message.channel.send(reply)
 
 
+async def _handle_public_pick(message: discord.Message):
+    """Thanos GMs pick with the standard `1. <logo> Player $Price` line."""
+    import public_picks
+    text = message.content.strip()
+    if not public_picks.NUMBERED_PICK_RE.fullmatch(text):
+        return
+    try:
+        resolved = public_picks.resolve(message.guild.id, message.channel.id, message.author.id)
+    except ValueError:
+        return  # Spectators may post numbered messages without a bot reply.
+    if not resolved:
+        return
+    draft, drafter = resolved
+    if draft['status'] != 'active':
+        await message.reply(_not_active_message(draft), mention_author=False)
+        return
+    theme = themes.get_theme(draft['theme'])
+    reply = await theme.on_pick(DraftContext(bot, draft['id'], message=message), drafter, text)
+    if reply:
+        await message.reply(reply, mention_author=False)
+
+
 @bot.event
 async def on_message(message: discord.Message):
     import flux_gate
@@ -2664,6 +2817,8 @@ async def on_message(message: discord.Message):
     if not message.author.bot:
         if isinstance(message.channel, discord.DMChannel) and message.content.strip() in ('1', '2'):
             await _handle_dm_shortcut(message)
+        elif message.guild:
+            await _handle_public_pick(message)
 
 
 @bot.event

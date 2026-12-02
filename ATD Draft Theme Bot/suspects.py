@@ -65,6 +65,24 @@ def win_deduction_summary(draft):
     return sorted(totals.values(), key=lambda item: (-item['total_wins'], item['member_ids']))
 
 
+def penalty_report(draft):
+    """Owner report: win totals plus successful guesses with original targets."""
+    from team_logos import _NAMES
+    catches = []
+    for attempt in db.suspect_attempts(draft['id']):
+        if not attempt['correct']:
+            continue
+        logo = attempt['logo']
+        team = _NAMES.get(_emoji_name(logo))
+        if not team:
+            match = _CUSTOM.fullmatch(logo)
+            team = (match.group(1) if match else logo).strip(':')
+        catches.append(dict(target_id=attempt['target_id'], guesser_id=attempt['guesser_id'],
+                            logo=logo, team=team, penalty_kind=attempt['penalty_kind'],
+                            penalty_amount=attempt['penalty_amount']))
+    return dict(summary=win_deduction_summary(draft), catches=catches)
+
+
 def _emoji_name(raw):
     match = _CUSTOM.fullmatch(raw)
     name = match.group(1) if match else raw.strip(':')

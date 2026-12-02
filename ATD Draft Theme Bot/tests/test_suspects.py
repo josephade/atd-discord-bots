@@ -181,6 +181,64 @@ class SuspectTests(unittest.IsolatedAsyncioTestCase):
         self.nonce += 1
         return await suspects.guess(None, draft_id or self.draft_id, nonce or self.nonce, user, target, emoji)
 
+    async def test_statistics_include_used_market_guesses_but_not_pending_purchases(self):
+        self.assertEqual(db.suspect_statistics(self.draft_id),
+                         dict(used=0, correct=0, wrong=0, accuracy=0, bought=0, market_cost=0))
+        await self.guess(user=100, target=102)  # Wrong free guess.
+        purchase = db.create_suspect_purchase(self.draft_id, 9000, 100, [100], 2)
+        db.finish_suspect_purchase(purchase['id'], 100, [100], True)
+        await self.guess(user=100, target=101)  # Correct purchased guess.
+        await self.guess(user=103, target=101)  # Already caught: not charged.
+        db.create_suspect_purchase(self.draft_id, 9001, 102, [102], 4)  # Pending.
+        cancelled = db.create_suspect_purchase(self.draft_id, 9002, 103, [103], 3)
+        db.finish_suspect_purchase(cancelled['id'], 103, [103], False)
+        other, _ = self.make_draft(channel=50)
+        await self.guess(draft_id=other)
+        self.assertEqual(db.suspect_statistics(self.draft_id),
+                         dict(used=2, correct=1, wrong=1, accuracy=50, bought=2, market_cost=10))
+        report = db.suspect_statistics(self.draft_id, include_gms=True)
+        self.assertEqual(sum(g['used'] for g in report['gms']), report['used'])
+        self.assertEqual(sum(g['correct'] for g in report['gms']), report['correct'])
+        self.assertEqual(sum(g['bought'] for g in report['gms']), report['bought'])
+        self.assertEqual(len(report['gms']), 4)  # Includes GMs who have not guessed.
+
+    async def test_statistics_command_is_private_owner_only_and_aggregate(self):
+        tree = ast.parse((ROOT / 'bot.py').read_text(encoding='utf-8'))
+        node = next(n for n in tree.body if isinstance(n, ast.AsyncFunctionDef) and n.name == 'cmd_suspectstats')
+        node.decorator_list = []
+        ns = dict(discord=discord, asyncio=asyncio, db=db, OWNER_ID=100, OWNER_REPORT_CHANNEL_ID=10,
+                  _resolve_draft=lambda ref: db.get_draft(int(ref)))
+        exec(compile(ast.Module(body=[node], type_ignores=[]), 'bot.py', 'exec'), ns)
+        permissions = types.SimpleNamespace(view_channel=False)
+        ctx = types.SimpleNamespace(author=types.SimpleNamespace(id=101),
+            guild=types.SimpleNamespace(id=1, default_role=object(), get_member=lambda uid: None),
+            channel=types.SimpleNamespace(id=10, permissions_for=lambda role: permissions), send=AsyncMock())
+        command = ns['cmd_suspectstats']
+        await command(ctx, draft_ref=str(self.draft_id))
+        ctx.send.assert_not_awaited()
+        ctx.author.id = 100
+        ctx.channel.id = 11
+        await command(ctx, draft_ref=str(self.draft_id))
+        self.assertNotIn('embed', ctx.send.call_args.kwargs)
+        ctx.channel.id = 10
+        permissions.view_channel = True
+        await command(ctx, draft_ref=str(self.draft_id))
+        self.assertIn('Hide this channel', ctx.send.call_args.args[0])
+        permissions.view_channel = False
+        await self.guess()
+        await command(ctx, draft_ref=str(self.draft_id))
+        reply = ctx.send.call_args.kwargs
+        self.assertNotIn('embed', reply)
+        self.assertEqual(ctx.send.call_args.args, ())  # Picture only.
+        self.assertEqual(reply['file'].filename, 'suspect-stats.png')
+        from PIL import Image
+        image = Image.open(reply['file'].fp)
+        self.assertEqual(image.format, 'PNG')
+        self.assertEqual(image.width, 1600)
+        ctx.guild.id = 2
+        await command(ctx, draft_ref=str(self.draft_id))
+        self.assertIn('Choose an anonymous draft', ctx.send.call_args.args[0])
+
     async def test_guesses_left_uses_shared_duo_balance_and_confirmed_purchases(self):
         draft_id, members = self.make_draft(mode='partner_draft', channel=80)
         eligible = lambda: {g['user_id'] for g in suspects.guessers_with_attempts(db.get_draft(draft_id))}
@@ -425,27 +483,36 @@ class SuspectTests(unittest.IsolatedAsyncioTestCase):
         tree = ast.parse((ROOT / 'bot.py').read_text(encoding='utf-8'))
         node = next(n for n in tree.body if isinstance(n, ast.AsyncFunctionDef) and n.name == 'cmd_suspects')
         node.decorator_list = []
-        ns = {'OWNER_ID': 100, 'OWNER_REPORT_CHANNEL_ID': 99, 'db': db,
+        ns = {'OWNER_ID': 100, 'OWNER_REPORT_CHANNEL_ID': 99, 'db': db, 'asyncio': asyncio, 'discord': discord,
               '_resolve_draft': lambda text: db.get_draft(self.draft_id), '_send_chunked': AsyncMock()}
         exec(compile(ast.Module(body=[node], type_ignores=[]), 'bot.py', 'exec'), ns)
         ctx = types.SimpleNamespace(author=types.SimpleNamespace(id=100),
-                                    guild=types.SimpleNamespace(id=1, default_role=object()),
+                                    guild=types.SimpleNamespace(id=1, default_role=object(), get_member=lambda uid: None),
                                     channel=types.SimpleNamespace(id=99, permissions_for=Mock(return_value=types.SimpleNamespace(view_channel=False))),
                                     send=AsyncMock())
-        await ns['cmd_suspects'](ctx, draft_ref=str(self.draft_id))
-        text = ns['_send_chunked'].call_args.args[1]
-        self.assertIn('<@101>', text)
-        self.assertIn('−5 wins', text)
-        self.assertIn('Caught by a correct suspect', text)
-        self.assertNotIn('Lakers', text)
-        self.assertEqual(text.count('<@101>'), 1)
-        ns['_send_chunked'].reset_mock()
+        import suspect_report
+        with patch.object(suspect_report, 'load_catch_logos', new_callable=AsyncMock, return_value={}), \
+             patch.object(suspect_report, 'render_penalties', wraps=suspect_report.render_penalties) as render:
+            await ns['cmd_suspects'](ctx, draft_ref=str(self.draft_id))
+        data = render.call_args.args[1]
+        self.assertEqual(data['summary'][0]['names'], ['GM1'])
+        self.assertEqual(data['summary'][0]['total_wins'], 5)
+        catch = data['catches'][0]
+        self.assertEqual((catch['target_name'], catch['team'], catch['guesser_name']),
+                         ('GM1', 'Los Angeles Lakers', 'GM0'))
+        self.assertEqual(ctx.send.call_args.args, ())
+        self.assertEqual(ctx.send.call_args.kwargs['file'].filename, 'suspect-penalties.png')
+        self.assertNotIn('embed', ctx.send.call_args.kwargs)
+        ctx.send.reset_mock()
         ctx.channel.id = 98
         await ns['cmd_suspects'](ctx, draft_ref=str(self.draft_id))
         ns['_send_chunked'].assert_not_awaited()
+        self.assertNotIn('file', ctx.send.call_args.kwargs)
+        ctx.send.reset_mock()
         ctx.channel.id, ctx.author.id = 99, 102
         await ns['cmd_suspects'](ctx, draft_ref=str(self.draft_id))
         ns['_send_chunked'].assert_not_awaited()
+        ctx.send.assert_not_awaited()
 
     async def test_win_summary_combines_catch_and_repeated_market_purchases(self):
         await self.guess()
@@ -460,6 +527,10 @@ class SuspectTests(unittest.IsolatedAsyncioTestCase):
         summary = suspects.win_deduction_summary(db.get_draft(self.draft_id))
         self.assertEqual(summary, [dict(member_ids=(101,), caught_wins=5,
                                        market_wins=10, bought_guesses=2, total_wins=15)])
+        report = suspects.penalty_report(db.get_draft(self.draft_id))
+        self.assertEqual(report['summary'], summary)
+        self.assertEqual([(r['target_id'], r['guesser_id'], r['penalty_kind']) for r in report['catches']],
+                         [(101, 100, 'wins'), (102, 103, 'odds_percent')])
 
     async def test_win_summary_duo_has_one_shared_total(self):
         draft_id, _ = self.make_draft(mode='partner_draft', channel=100)

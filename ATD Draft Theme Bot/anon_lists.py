@@ -13,7 +13,7 @@ from themes.base import DraftContext, draft_lock
 
 def participant(draft_id, user_id, guild_id):
     draft = db.get_draft(draft_id)
-    if not draft or draft['guild_id'] != guild_id or draft['theme'] != 'anon_budget_draft':
+    if not draft or draft['guild_id'] != guild_id or draft['theme'] not in ('anon_budget_draft','thanos'):
         raise ValueError('That is not an Anonymous Budget draft in this server.')
     drafter = db.get_drafter_by_user(draft_id, user_id)
     if not drafter or drafter['state'].get('team_index') is None:
@@ -31,6 +31,8 @@ def view(draft, drafter):
 
 
 def flux_window(draft, drafter):
+    if draft['theme']=='thanos':
+        return False, 'Thanos has no Flux. Use a normal !setlist instead.'
     state = draft['state']
     teams = state.get('teams', [])
     idx = drafter['state'].get('team_index')
@@ -54,7 +56,7 @@ def members(draft_id, owner_id, guild_id):
     if owner_id != OWNER_ID:
         raise ValueError('Only the bot owner can change the draft mode for everyone.')
     draft = db.get_draft(draft_id)
-    if not draft or draft['guild_id'] != guild_id or draft['theme'] != 'anon_budget_draft':
+    if not draft or draft['guild_id'] != guild_id or draft['theme'] not in ('anon_budget_draft','thanos'):
         raise ValueError('That is not an Anonymous Budget draft in this server.')
     ids = list(dict.fromkeys(mid for team in draft['state'].get('teams', []) for mid in team['member_ids']))
     if not ids:
@@ -172,7 +174,7 @@ async def update(bot, draft_id, user_id, guild_id, payload):
             if 'flux_drop' not in pick:
                 available.append(pick)
                 continue
-            if themes.get_theme('anon_budget_draft')._already_taken(DraftContext(bot, draft_id), pick['player']):
+            if themes.get_theme(draft['theme'])._already_taken(DraftContext(bot, draft_id), pick['player']):
                 unavailable.append(pick['player'])
                 continue
             prior = next((p for p in old.get('picks', []) if p.get('player', '').casefold() == pick['player'].casefold()
@@ -207,7 +209,7 @@ async def consume(ctx, state, team_idx, entry):
     team = state['teams'][team_idx]
     if ctx.draft['status'] != 'active' or state.get('draftlist_enabled') is False or state.get('flux_in_progress') or state.get('flux_wait') or entry.get('skipped') or entry.get('proposal'):
         return False
-    theme = themes.get_theme('anon_budget_draft')
+    theme = themes.get_theme(ctx.draft['theme'])
     books = {}
     for mid in team['member_ids']:
         drafter = db.get_drafter(mid)

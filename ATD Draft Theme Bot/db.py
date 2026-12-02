@@ -198,6 +198,36 @@ def suspect_attempts(draft_id):
         return [dict(row) for row in con.execute('SELECT * FROM suspect_attempts WHERE draft_id=? ORDER BY id', (draft_id,))]
 
 
+def suspect_statistics(draft_id, include_gms=False):
+    """Count spent guesses and confirmed purchases in one read snapshot."""
+    with _conn() as con:
+        con.execute('BEGIN')
+        row = con.execute('''SELECT COUNT(*) AS used,
+            COALESCE(SUM(correct), 0) AS correct
+            FROM suspect_attempts WHERE draft_id=? AND charged=1''', (draft_id,)).fetchone()
+        purchases = con.execute('''SELECT COALESCE(SUM(quantity), 0) AS bought,
+            COALESCE(SUM(cost), 0) AS market_cost
+            FROM suspect_purchases WHERE draft_id=? AND status='confirmed' ''', (draft_id,)).fetchone()
+        result = dict(used=row['used'], correct=row['correct'],
+                    wrong=row['used'] - row['correct'],
+                    accuracy=100 * row['correct'] / row['used'] if row['used'] else 0,
+                    bought=purchases['bought'], market_cost=purchases['market_cost'])
+        if include_gms:
+            gms = {r['user_id']: dict(user_id=r['user_id'], name=r['display_name'] or str(r['user_id']),
+                                     used=0, correct=0, bought=0)
+                   for r in con.execute('SELECT user_id,display_name FROM drafters WHERE draft_id=?', (draft_id,))}
+            def gm(uid):
+                return gms.setdefault(uid, dict(user_id=uid, name=str(uid), used=0, correct=0, bought=0))
+            for r in con.execute('''SELECT guesser_id,COUNT(*) AS used,SUM(correct) AS correct
+                                    FROM suspect_attempts WHERE draft_id=? AND charged=1 GROUP BY guesser_id''', (draft_id,)):
+                gm(r['guesser_id']).update(used=r['used'], correct=r['correct'])
+            for r in con.execute('''SELECT buyer_id,SUM(quantity) AS bought FROM suspect_purchases
+                                    WHERE draft_id=? AND status='confirmed' GROUP BY buyer_id''', (draft_id,)):
+                gm(r['buyer_id'])['bought'] = r['bought']
+            result['gms'] = list(gms.values())
+        return result
+
+
 def suspect_remaining(draft_id, user_ids):
     """Read a team's shared free/purchased allowance, including replaced GMs."""
     with _conn() as con:

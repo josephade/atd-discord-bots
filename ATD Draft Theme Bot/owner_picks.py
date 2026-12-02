@@ -16,7 +16,7 @@ async def submit(bot, draft_id, actor_id, channel_id, guild_id, team_ref, text, 
         draft = ctx.draft
         if not draft or draft['guild_id'] != guild_id:
             return 'Draft not found in this server.'
-        if draft['theme'] not in ('anon_draft', 'anon_budget_draft'):
+        if draft['theme'] not in ('anon_draft', 'anon_budget_draft','thanos'):
             return 'Use this command for Anonymous Draft or Anonymous Budget Draft.'
         if draft['status'] != 'active':
             return 'This draft must be active before you can submit a pick.'
@@ -43,7 +43,7 @@ async def submit(bot, draft_id, actor_id, channel_id, guild_id, team_ref, text, 
         taken = theme._already_taken(ctx, player)
         if taken:
             return f'{player} has already been drafted by {taken}. No pick was accepted.'
-        if draft['theme'] == 'anon_budget_draft':
+        if draft['theme'] in ('anon_budget_draft','thanos'):
             error = await theme.validate_round_price(ctx, player, price, entry=entry)
             if error:
                 return error
