@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 import unittest
 
-from row_highlights import MARKER, managed_rule_requests
+from row_highlights import MARKER, legacy_rule_cleanup_requests
 
 
 class RowHighlightTests(unittest.TestCase):
@@ -19,39 +19,21 @@ class RowHighlightTests(unittest.TestCase):
                 'format': {'backgroundColor': {'blue': 1}}}})
         return {'sheets': [{'properties': {'sheetId': 7}, 'conditionalFormats': rules}]}
 
-    def test_priority_rule_covers_adp_and_future_flux_columns(self):
+    def test_no_new_conditional_rule_is_added(self):
         meta = self.metadata()
         original = copy.deepcopy(meta)
-        req = managed_rule_requests(meta, 7, [221], {'blue': 1})[0]
-        rule = req['addConditionalFormatRule']
-        self.assertEqual(rule['index'], 0)
-        self.assertEqual(rule['rule']['ranges'], [{'sheetId': 7, 'startRowIndex': 220,
-                                                  'endRowIndex': 221, 'startColumnIndex': 0}])
+        self.assertEqual(legacy_rule_cleanup_requests(meta, 7), [])
         self.assertEqual(meta, original)
 
-    def test_new_pick_preserves_existing_rows_without_duplicates(self):
+    def test_only_bot_rules_are_removed_and_indexes_are_deleted_in_reverse(self):
         meta = self.metadata([{'startRowIndex': 218, 'endRowIndex': 221}])
-        req = managed_rule_requests(meta, 7, [221, 222], {'blue': 1})
-        self.assertEqual(req[0], {'deleteConditionalFormatRule': {'sheetId': 7, 'index': 1}})
-        self.assertEqual([r['startRowIndex'] for r in req[1]['addConditionalFormatRule']['rule']['ranges']],
-                         [218, 219, 220, 221])
-
-    def test_undo_removes_only_target_row(self):
-        meta = self.metadata([{'startRowIndex': 218, 'endRowIndex': 221}])
-        req = managed_rule_requests(meta, 7, [220], {'blue': 1}, remove=True)
-        self.assertEqual([r['startRowIndex'] for r in req[1]['addConditionalFormatRule']['rule']['ranges']],
-                         [218, 220])
-
-    def test_last_undo_removes_rule_without_touching_gradient(self):
-        meta = self.metadata([{'startRowIndex': 220, 'endRowIndex': 221}])
-        self.assertEqual(managed_rule_requests(meta, 7, [221], {}, remove=True),
-                         [{'deleteConditionalFormatRule': {'sheetId': 7, 'index': 1}}])
-
-    def test_repair_replaces_list_and_does_not_include_header(self):
-        req = managed_rule_requests(self.metadata([{'startRowIndex': 8, 'endRowIndex': 9}]),
-                                    7, [1, 219, 221], {'blue': 1}, replace=True)
-        self.assertEqual([r['startRowIndex'] for r in req[1]['addConditionalFormatRule']['rule']['ranges']],
-                         [218, 220])
+        meta['sheets'][0]['conditionalFormats'].append(copy.deepcopy(meta['sheets'][0]['conditionalFormats'][1]))
+        original = copy.deepcopy(meta)
+        self.assertEqual(legacy_rule_cleanup_requests(meta, 7), [
+            {'deleteConditionalFormatRule': {'sheetId': 7, 'index': 2}},
+            {'deleteConditionalFormatRule': {'sheetId': 7, 'index': 1}},
+        ])
+        self.assertEqual(meta, original)
 
 
 class HighlightIntegrationTests(unittest.IsolatedAsyncioTestCase):
@@ -62,14 +44,15 @@ class HighlightIntegrationTests(unittest.IsolatedAsyncioTestCase):
                     and node.name in {'col_to_index', '_update_highlight', 'apply_highlight', 'clear_highlight'}]
         self.assertEqual(len(selected), 4)
         ns = dict(asyncio=asyncio, highlight_locks={}, ROW_START_COL='A', HIGHLIGHT_COLOR={'blue': 1},
-                  managed_rule_requests=managed_rule_requests, batch_update_with_retry=AsyncMock())
+                  legacy_rule_cleanup_requests=legacy_rule_cleanup_requests, batch_update_with_retry=AsyncMock())
         exec(compile(ast.Module(body=selected, type_ignores=[]), 'highlighter', 'exec'), ns)
         sheet = SimpleNamespace(id='book', fetch_sheet_metadata=Mock(return_value={
             'sheets': [{'properties': {'sheetId': 7}}]}))
         ws = SimpleNamespace(id=7)
         await ns['apply_highlight'](sheet, ws, 221, {'blue': 1})
         requests = ns['batch_update_with_retry'].call_args.args[1]['requests']
-        self.assertIn('addConditionalFormatRule', requests[0])
+        self.assertFalse(any('addConditionalFormatRule' in r for r in requests))
+        self.assertEqual(len(requests), 1)
         fill = requests[-1]['repeatCell']
         self.assertEqual(fill['fields'], 'userEnteredFormat.backgroundColor')
         self.assertNotIn('endColumnIndex', fill['range'])

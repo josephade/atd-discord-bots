@@ -11,7 +11,8 @@ from dotenv import load_dotenv
 import gspread
 from google.oauth2.service_account import Credentials
 from rapidfuzz import fuzz, process
-from row_highlights import managed_rule_requests
+from row_highlights import legacy_rule_cleanup_requests
+from position_tabs import sync_position_tabs
 
 load_dotenv()
 
@@ -170,6 +171,25 @@ creds = Credentials.from_service_account_file(
 )
 gc = gspread.authorize(creds)
 
+POSITION_SHEET_ID = os.getenv('ADP_POSITION_SHEET_ID', '')
+_position_tab_task = None
+
+
+async def maintain_position_tabs():
+    book = None
+    while not client.is_closed():
+        delay = 20
+        try:
+            if book is None:
+                book = await asyncio.to_thread(gc.open_by_key, POSITION_SHEET_ID)
+            counts, changed = await asyncio.to_thread(sync_position_tabs, book)
+            if changed:
+                log.info('Synced ADP position-tab sizes and highlight fills: %s', counts)
+        except Exception as exc:
+            delay = 90 if getattr(getattr(exc, 'response', None), 'status_code', None) == 429 else 30
+            log.exception('Could not sync ADP position tabs; retrying in %s seconds', delay)
+        await asyncio.sleep(delay)
+
 # ==========================================================
 # HELPERS
 # ==========================================================
@@ -215,11 +235,9 @@ async def _update_highlight(sh, ws, row, color: dict, remove=False, replace=Fals
     async with lock:
         metadata = await asyncio.to_thread(sh.fetch_sheet_metadata, params={
             'fields': 'sheets(properties(sheetId),conditionalFormats)'})
-        requests = managed_rule_requests(metadata, ws.id, rows, color,
-                                        remove=remove, replace=replace,
-                                        start_column=col_to_index(ROW_START_COL) - 1)
-        # Keep the base fill too: other bots use it to recognize taken players.
-        # An open-ended range also covers columns added by later Flux rounds.
+        requests = legacy_rule_cleanup_requests(metadata, ws.id)
+        # Ordinary fills allow commissioners to clear or recolour cells in Sheets.
+        # Other bots also read this base fill to recognize taken players.
         requests.extend({'repeatCell': {
             'range': {'sheetId': ws.id, 'startRowIndex': row - 1,
                       'endRowIndex': row,
@@ -796,7 +814,10 @@ async def on_message(message: discord.Message):
 
 @client.event
 async def on_ready():
+    global _position_tab_task
     log.info(f"Connected as {client.user}")
+    if POSITION_SHEET_ID and (_position_tab_task is None or _position_tab_task.done()):
+        _position_tab_task = asyncio.create_task(maintain_position_tabs())
 
 if __name__ == "__main__":
     client.run(DISCORD_TOKEN)
