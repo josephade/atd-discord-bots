@@ -71,8 +71,12 @@ class OpportunityTests(unittest.TestCase):
         for p in neutral['low']['roster']:
             p['profile'].pop('height_inches', None)
             p['profile'].pop('weight_lbs', None)
-        actual = engine.simulate(s, 1, 'size-audit')['boxes'][1][0]
-        ordinary = engine.simulate(neutral, 1, 'size-audit')['boxes'][1][0]
+        # Each game draws its own shooting form, so compare averages.
+        def average(source):
+            rows = [engine.simulate(source, 1, 'size-audit-' + str(i))['boxes'][1][0] for i in range(300)]
+            return dict(rows[0], **{k: sum(r[k] for r in rows) / len(rows)
+                                    for k in ('matchup_three_pct', 'matchup_two_pct')})
+        actual, ordinary = average(s), average(neutral)
         self.assertGreater(actual['physical_matchup']['height_edge'], 0)
         self.assertGreater(actual['matchup_three_pct'], ordinary['matchup_three_pct'])
         self.assertGreater(actual['matchup_two_pct'], ordinary['matchup_two_pct'])

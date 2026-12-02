@@ -81,7 +81,6 @@ def make_box(rng,players,score,context,roles,coupled=False,dynamic=False,skill_u
         rim=matchups.rim_share(p)
         drop=.07*duel['outside']*(1-rim)+.12*max(context['interior']*rim,duel['post']*duel['post_exposure'])
         form=rng.gauss(0,1) if dynamic else 0
-        if skill_usage:drop*=.80  # 2.4: help and direct defense overlap.
         two=matchups.clamp(raw_two-drop+physical['two_bonus']+.018*form,.20,.85)
         three=matchups.clamp(three+context['three_adjustments'][i]+physical['three_bonus']+.025*form,.10,.65)
         # Roles guide opportunity; favorable efficiency moves touches toward
@@ -95,7 +94,7 @@ def make_box(rng,players,score,context,roles,coupled=False,dynamic=False,skill_u
         if skill_usage:
             # Shot quality and access describe the same defender. A star facing
             # an elite one still gets the ball; mostly his efficiency suffers.
-            tactic=(matchups.clamp(efficiency/reference,.70,1.15)*access)**.50*physical['opportunity']**.70
+            tactic=matchups.clamp(efficiency/reference,.70,1.15)**.65*access**.45*physical['opportunity']
         role=roles[i]['scoring_multiplier'] if coupled else 1+(roles[i]['scoring_multiplier']-1)*.65
         # A modest concentration preserves high-usage options in all-star rosters.
         usage=fga*(max(1,fga)/14)**.35 if coupled else fga
