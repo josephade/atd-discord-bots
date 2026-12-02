@@ -3,6 +3,7 @@ from io import BytesIO
 from pathlib import Path
 from functools import lru_cache
 from PIL import Image, ImageDraw, ImageFont
+import series_recap
 
 BG='#0b111c'
 PANEL='#152132'
@@ -134,6 +135,8 @@ def box_card(series,game,side):
         d.text((x,y),str(value),font=font(23,True),fill=TEXT,anchor='rt')
     text(d,(55,1010),'First five rows: starters. All figures are simulated.',23,MUTED)
     footer(d,1100,f'SIMULATED BOX SCORE  |  {estimated_count(series)}/20 estimated baselines  |  Voting odds decide the winner')
+    if any(p.get('modern_era_projection') for p in rows):
+        text(d,(55,1130),'Modern-era shooting projection | 37-minute player limit',18,MUTED)
     return png(image)
 
 
@@ -143,7 +146,13 @@ def averages(series,games):
         rows=[]
         for p in (series['high'] if side==0 else series['low'])['roster']:
             appearances=[row for g in games for row in g['boxes'][side] if row['name'].strip().casefold()==p['name'].strip().casefold()]
-            values={k:sum(row[k] for row in appearances)/len(games) for k in ('pts','reb','ast','stl','blk','min')}
+            values={k:sum(row[k] for row in appearances)/len(games)
+                    for k in ('pts','reb','ast','stl','blk','min','fgm','fga','tpm','tpa','tov','pf')}
+            # Percentages use all series makes / attempts, not the average of
+            # individual game percentages. No attempts is unavailable, not 0%.
+            for key, made, attempted in [('fg_pct','fgm','fga'),('three_pct','tpm','tpa')]:
+                attempts=sum(row[attempted] for row in appearances)
+                values[key]=100*sum(row[made] for row in appearances)/attempts if attempts else None
             years={row['year'] for row in appearances}
             rows.append(dict(name=p['name'],year=next(iter(years)) if len(years)==1 else 'Various',**values))
         result.append(rows)
@@ -153,22 +162,59 @@ def averages(series,games):
 def stats_card(series,games):
     if not games:
         raise ValueError('Play Game 1 before viewing series averages.')
-    image,d=canvas(1450)
+    notes=series_recap.notes(series,games)
+    measure=ImageDraw.Draw(Image.new('RGB',(1500,1)))
+    cards=[]
+    for title,body in notes:
+        lines=[];line=''
+        for word in body.split():
+            candidate=(line+' '+word).strip()
+            if line and measure.textlength(candidate,font=font(22))>620:
+                lines.append(line);line=word
+            else:line=candidate
+        if line:lines.append(line)
+        cards.append((title,lines))
+    rows=[cards[i:i+2] for i in range(0,len(cards),2)]
+    row_heights=[70+29*max(len(lines) for _,lines in row) for row in rows]
+    footer_y=1390+sum(h+18 for h in row_heights)+65
+    image,d=canvas(footer_y+65)
     text(d,(55,35),('TEST  /  ' if series.get('is_test') else '')+f'SERIES {series["id"]}  /  {len(games)} GAMES PLAYED',26,MUTED,True)
     data=averages(series,games)
     for side in (0,1):
         top=100+side*610
         team=series['high'] if side==0 else series['low']
         text(d,(55,top),team['name'],40,ACCENT,True)
-        for label,x in [('MIN',850),('PTS',980),('REB',1110),('AST',1240),('STL',1350),('BLK',1450)]:
-            d.text((x,top+62),label,font=font(20,True),fill=MUTED,anchor='rt')
+        columns=[('MIN',470),('PTS',535),('REB',600),('AST',665),('STL',730),('BLK',795),('TO',860),('PF',925),
+                 ('FGM/FGA',1080),('FG%',1190),('3PM/3PA',1340),('3P%',1450)]
+        text(d,(60,top+62),'PLAYER / SEASON',18,MUTED,True)
+        for label,x in columns:
+            d.text((x,top+62),label,font=font(18,True),fill=MUTED,anchor='rt')
         for i,p in enumerate(data[side]):
             y=top+105+i*44
             if i%2==0:
                 d.rectangle((45,y-3,1460,y+37),fill=PANEL)
             label=p['name']+('  '+p['year'] if p['year'] else '')
-            text(d,(60,y),label,fit(d,label,690,24),TEXT,i<5)
-            for key,x in [('min',850),('pts',980),('reb',1110),('ast',1240),('stl',1350),('blk',1450)]:
-                d.text((x,y),f'{p[key]:.1f}',font=font(23),fill=TEXT,anchor='rt')
-    footer(d,1390,'SIMULATED SERIES AVERAGES  |  Saved games only')
+            text(d,(60,y),label,fit(d,label,350,24),TEXT,i<5)
+            values=[f'{p[key]:.1f}' for key in ('min','pts','reb','ast','stl','blk','tov','pf')]
+            values += [f'{p["fgm"]:.1f}/{p["fga"]:.1f}',
+                       f'{p["fg_pct"]:.1f}%' if p['fg_pct'] is not None else '—',
+                       f'{p["tpm"]:.1f}/{p["tpa"]:.1f}',
+                       f'{p["three_pct"]:.1f}%' if p['three_pct'] is not None else '—']
+            for (_,x),value in zip(columns,values):
+                d.text((x,y),value,font=font(22),fill=TEXT,anchor='rt')
+    text(d,(55,1335),'HOW THE SERIES PLAYED OUT',25,ACCENT,True)
+    y=1385
+    for row,height in zip(rows,row_heights):
+        for col,(title,lines) in enumerate(row):
+            x=55+col*710
+            d.rounded_rectangle((x,y,x+680,y+height),radius=14,fill=PANEL)
+            text(d,(x+20,y+14),title,fit(d,title,640,24),TEXT,True)
+            for i,line in enumerate(lines):text(d,(x+20,y+52+i*29),line,22,MUTED)
+        y+=height+18
+    footer(d,footer_y,'SIMULATED SERIES AVERAGES  |  Makes/attempts per game · Percentages from series totals · — = no attempts')
+    if any(p.get('modern_era_projection') for g in games for box in g['boxes'] for p in box):
+        note=('Includes earlier simulations and modern-era projections' if any(
+                  not any(row.get('modern_era_projection') for box in g['boxes'] for row in box) for g in games)
+              else 'Modern-era shooting projection | 37-minute player limit')
+        text(d,(55,footer_y+30),note,18,MUTED)
     return png(image)

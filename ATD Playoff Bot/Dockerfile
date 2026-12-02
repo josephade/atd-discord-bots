@@ -6,6 +6,12 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY engine.py store.py render.py sheet_source.py historical.py workflow.py controls.py memberships.py bot.py ./
 COPY team_aliases.json draft_sources.json ./
+COPY season_baselines.json ./
+COPY matchups.py adp_impact.py adp_snapshot.json ./
+COPY modern.py defensive_honors.json ./
+COPY spacing.py ./
+COPY tendencies.py rebounding.py series_recap.py ./
+COPY defense.py physical.py physical_bios.json offense.py ./
 COPY tests/ ./tests/
 RUN STATE_DIR=/tmp/playoff-build-tests python -m unittest discover -s tests -v
 CMD ["python", "bot.py"]

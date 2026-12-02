@@ -58,6 +58,19 @@ def admin(ctx):
            ctx.author.guild_permissions.administrator or any(r.id==COMMISH_ROLE_ID for r in ctx.author.roles)))
 
 
+SIM_ACCESS_DENIED = "❌ You cannot simulate this matchup: you are not a registered GM of either team and you do not have the Lecommissioner role. Leave this series to its GMs or a commissioner."
+SIM_HOME_ONLY = "❌ You are the away team for this game. Only the home team's GMs or a Lecommissioner can simulate it. Higher seed hosts Games 1, 2, 5 and 7; lower seed hosts Games 3, 4 and 6."
+
+
+def sim_commissioner(ctx):
+    if not ctx.guild:
+        return False
+    return ctx.author.id == OWNER_ID or any(
+        (COMMISH_ROLE_ID and role.id == COMMISH_ROLE_ID)
+        or re.sub(r'[^a-z]', '', getattr(role, 'name', '').casefold()) in ('lecommissioner','lecommisioner')
+        for role in getattr(ctx.author, 'roles', []))
+
+
 def commissioner(private=True):
     async def predicate(ctx):
         if not ctx.guild or not admin(ctx):
@@ -115,22 +128,22 @@ def choose_play(ctx,sid=None):
         try:
             bound=store.focus(gid,ctx.channel.id)
         except ValueError:
-            if not admin(ctx) or sid is None:
+            if not sim_commissioner(ctx) or sid is None:
                 raise commands.CheckFailure('A commissioner needs to open !sim in this thread and select the matchup first.') from None
             bound=store.focus(gid,ctx.channel.id,sid)
         if sid is not None and sid!=bound:
             raise commands.CheckFailure('Use the thread linked to that series.')
         sid=bound
     elif sid is None:
-        if admin(ctx):
+        if sim_commissioner(ctx):
             sid=choose(ctx)
         else:
             matches=store.gm_series(gid,ctx.author.id)
             if len(matches)!=1:
-                raise commands.CheckFailure('Your series is not linked yet. Ask a commissioner to register your team in Team GMs and select its series in the match thread.')
+                raise commands.CheckFailure(SIM_ACCESS_DENIED+' If you are a GM, ask a commissioner to register your Discord account in Team GMs.')
             sid=matches[0]['id']
-    if not admin(ctx) and not store.can_play(gid,sid,ctx.author.id):
-        raise commands.CheckFailure('Only a commissioner or a registered GM in this series can simulate it.')
+    if not sim_commissioner(ctx) and not store.can_play(gid,sid,ctx.author.id):
+        raise commands.CheckFailure(SIM_ACCESS_DENIED)
     return sid
 
 
@@ -146,6 +159,8 @@ def series_embed(s,games=None):
     embed=discord.Embed(title=('TEST · ' if s.get('is_test') else '')+f"Series {s['id']} · {'Finals' if s['stage']==4 else 'Round '+str(s['stage'])}",color=0x46DFB0)
     embed.description=team_text(s['high'])+'\nvs\n'+team_text(s['low'])
     embed.add_field(name='Series',value=f"{s['wins'][0]}–{s['wins'][1]}"+(' · FINAL' if s['complete'] else ' · Best of seven'))
+    if s.get('external_score_unknown'):
+        embed.set_field_at(0,name='Series',value=f"Seed #{s['external_winner_seed']} advanced; score not supplied.")
     embed.add_field(name='Voting odds (before HCA)',value=f"{pct(s['base'])} / {pct(10000-s['base'])}" if s['base'] is not None else 'Awaiting official odds / ballots')
     embed.add_field(name='HCA',value='Higher seed: Games 1, 2, 5, 7\nHome team: +10 percentage points',inline=False)
     embed.add_field(name='Suspect deductions',value=f"Higher seed −{s['penalty_high']/100:g} percentage points\nLower seed −{s['penalty_low']/100:g} percentage points")
@@ -243,7 +258,7 @@ async def post_game(ctx,s,g,saved=False):
         f"\nFinal game odds: **{pct(g['odds_high'])} / {pct(10000-g['odds_high'])}** (higher/lower seed).")
     embed=discord.Embed(title=('TEST · ' if s.get('is_test') else '')+f"Game {g['number']} · Series {s['id']}"+(' · Saved result' if saved else ''),description=description,color=0x46DFB0)
     estimated=sum(p['profile']['source']=='estimated positional baseline' for t in (s['high'],s['low']) for p in t['roster'])
-    embed.set_footer(text=f'Simulated stats · {estimated}/20 estimated player baselines · Voting odds determine the winner')
+    embed.set_footer(text=f'Simulated stats · {estimated}/20 estimated player baselines · Basketball game simulation')
     embed.set_image(url='attachment://game.png')
     await ctx.send(embed=embed,file=discord.File(BytesIO(data),filename='game.png'),view=GamePages(s,g))
 
@@ -430,6 +445,22 @@ async def simadvance(ctx):
 
 
 @bot.command()
+@commissioner()
+async def simquarterfinals(ctx,*,winners: str):
+    season=store.season(ctx.guild.id)
+    seeds=workflow.winner_seeds(winners,store.teams(season['id']))
+    rows=await asyncio.to_thread(store.quarterfinals,ctx.guild.id,seeds,ctx.author.id)
+    await ctx.send('Round of 16 winners recorded. Quarterfinals ready. Set the odds for each matchup.\n'+'\n'.join(f"**Series {s['id']}**: #{s['high']['seed']} vs #{s['low']['seed']}" for s in rows))
+
+
+@bot.command()
+@commissioner()
+async def simwinner(ctx,sid: int,seed: int):
+    s=await asyncio.to_thread(store.set_series_winner,ctx.guild.id,sid,seed,ctx.author.id)
+    await ctx.send('Series winner override cleared. Remaining games use voting odds.' if seed==0 else f"Seed #{seed} is set to win Series {sid}. Continue with !sim Game {sum(s['wins'])+1} {sid}. The opponent can still win games, but the selected team will win the series.")
+
+
+@bot.command()
 async def sim(ctx,*,text: str=''):
     if not ctx.guild:
         raise commands.CheckFailure('Use !sim in #atd-sims or its match thread.')
@@ -445,6 +476,8 @@ async def sim(ctx,*,text: str=''):
     if not match:
         raise ValueError('Use !sim Game 1 [series ID]. The series ID is optional after !simfocus.')
     number=int(match[1]);sid=choose_play(ctx,int(match[2]) if match[2] else None)
+    if not sim_commissioner(ctx) and not store.can_play_game(ctx.guild.id,sid,ctx.author.id,number):
+        raise commands.CheckFailure(SIM_HOME_ONLY)
     async with ctx.typing():
         s,g,created=await workflow.play(store,ctx.guild.id,sid,number,ctx.author.id,credentials(),DATA_PATH.parent/'nba-baselines.sqlite3')
         await post_game(ctx,s,g,saved=not created)
@@ -457,12 +490,16 @@ async def simaudit(ctx,sid: int,number: int):
     if g.get('rosters'):
         s=copy.deepcopy(s)
         s['high']['roster'],s['low']['roster']=g['rosters']
-    regenerated=engine.simulate(s,number,g['seed'])
+    regenerated=engine.simulate(s,number,g['seed'],version=g.get('version','1.0'),forced_winner=g.get('forced_winner'))
     consistent=all(g[k]==regenerated[k] for k in ('scores','quarters','boxes','roll','odds_high'))
     embed=discord.Embed(title=f'Series {sid} · Game {number} audit',color=0x46DFB0)
     embed.description=(f"Engine **{g['version']}** · Reproduction: **{'PASS' if consistent else 'MISMATCH'}**\n"
                        f"Roll: **{g['roll']}/10000**. Higher seed wins when roll ≤ **{g['odds_high']}**.\n"
                        f"Saved UTC: {g['created']}\nRandom seed: `{g['seed']}`")
+    if 'forced_winner' in g:
+        embed.description += f"\nPrivate audit: admin winner override applied to seed #{[s['high']['seed'],s['low']['seed']][g['forced_winner']]}. The roll did not select the winner."
+    if 'series_winner_override' in g:
+        embed.description += f"\nPrivate audit: series winner set to seed #{[s['high']['seed'],s['low']['seed']][g['series_winner_override']]}."
     await ctx.send(embed=embed)
 
 
@@ -518,7 +555,7 @@ def bracket_embed(gid):
     for stage,label in enumerate(('First Round','Quarterfinals','Semifinals','Finals'),1):
         current=[s for s in rows if s['stage']==stage]
         if current:
-            embed.add_field(name=label,value='\n'.join(f"**S{s['id']}** · {s['high']['logo']} #{s['high']['seed']} **{s['wins'][0]}–{s['wins'][1]}** #{s['low']['seed']} {s['low']['logo']}"+(' · FINAL' if s['complete'] else '') for s in current),inline=False)
+            embed.add_field(name=label,value='\n'.join(f"**S{s['id']}** · {s['high']['logo']} #{s['high']['seed']} **{('winner #' + str(s['external_winner_seed'])) if s.get('external_score_unknown') else str(s['wins'][0]) + chr(8211) + str(s['wins'][1])}** #{s['low']['seed']} {s['low']['logo']}"+(' · FINAL' if s['complete'] else '') for s in current),inline=False)
     if not rows:
         embed.description='The bracket is not ready yet.'
     final=next((s for s in rows if s['stage']==4 and s['complete']),None)
@@ -581,7 +618,7 @@ async def simhelp(ctx,mode: str=''):
     embed.add_field(name='GM commands',value='`!sim Game <1-7> [ID]` · registered GMs: own series only\n`!sim` · your series\n`!playoffs` · bracket\n`!series [ID]` · matchup, odds and results\n`!simvote <ID> <0-7>` · latest ballot (DM supported)\n`!boxscore <game> [ID]` / `!boxscores` · saved game\n`!seriesstats [ID]` · simulated averages\n`!simroster <seed>` · roster\n`!simhelp` · this help',inline=False)
     if admin(ctx):
         embed.add_field(name='Admin setup (private channel)',value='`!simsetup ATD <number>` · automatic setup\n`!simcreate <ATD name>`\n`!simtest <ATD name>` · labelled test; archive at any time\n`!simteam <seed> <emoji> <name>`\n`!simsetroster <seed>` + 10 `Name | Season` lines\n`!simsheet <URL> | <tab>` · `!simimport <seed>`\n`!simloadstats <seed>` · exact-season NBA baselines\n`!simprofile <seed> <slot> <PPG> <RPG> <APG>`\n`!simbracket`\n`!simresetbracket CONFIRM` · only before any game',inline=False)
-        embed.add_field(name='Admin series controls',value='`!simodds <ID> <higher-seed %>`\n`!simclosevotes <ID>`\n`!simpenalty <ID> <seed> [10 or 0]`\n`!simfocus <ID>` · choose this channel/thread’s series\n`!sim Game <1-7> [ID]` · play next game\n`!simadvance` · create next round\n`!simaudit <ID> <game>` · `!simexport`\n`!simarchive` · archive completed season\n`!simcancel ATD <number>` · stop early, keep saved games\nOnly `!sim` and `!simfocus` can run outside the private setup channel.',inline=False)
+        embed.add_field(name='Admin series controls',value='`!simodds <ID> <higher-seed %>`\n`!simclosevotes <ID>`\n`!simpenalty <ID> <seed> [10 or 0]`\n`!simfocus <ID>` · choose this channel/thread’s series\n`!sim Game <1-7> [ID]` · play next game\n`!simquarterfinals <8 winning seeds>`\n`!simwinner <ID> <winning seed or 0>`\n`!simadvance` · create next round\n`!simaudit <ID> <game>` · `!simexport`\n`!simarchive` · archive completed season\n`!simcancel ATD <number>` · stop early, keep saved games\nOnly `!sim` and `!simfocus` can run outside the private setup channel.',inline=False)
     await ctx.send(embed=embed)
 
 

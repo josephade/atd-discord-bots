@@ -150,6 +150,57 @@ class ChannelAndCancelTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.db.can_play(1,self.sid,uid))
         with self.assertRaises(ValueError):self.db.set_series_gms(1,self.sid,[uid],[uid],99)
 
+    async def test_sim_requires_own_matchup_or_commissioner_role(self):
+        b=self.bot
+        uid=123456789012345678
+        user=NS(id=uid,roles=[],guild_permissions=NS(manage_guild=True,administrator=True))
+        ctx=NS(guild=NS(id=1),author=user,channel=NS(id=934054991965077564,parent_id=None))
+        with patch.object(b,'store',self.db),patch.object(b,'COMMISH_ROLE_ID',987):
+            with self.assertRaisesRegex(b.commands.CheckFailure,'not a registered GM'):
+                b.choose_play(ctx,self.sid)
+            for role in (NS(id=987,name='Staff'),NS(id=456,name='Lecommissioner'),NS(id=456,name='Lecommisioner')):
+                user.roles=[role]
+                self.assertEqual(b.choose_play(ctx,self.sid),self.sid)
+            user.roles=[]
+            self.db.set_series_gms(1,self.sid,[uid],[],99)
+            self.assertEqual(b.choose_play(ctx,self.sid),self.sid)
+            other=self.db.all_series(1)[1]['id']
+            with self.assertRaisesRegex(b.commands.CheckFailure,'not a registered GM'):
+                b.choose_play(ctx,other)
+
+    async def test_play_button_rejects_unrelated_server_admin_before_simulation(self):
+        import controls
+        b=self.bot
+        user=NS(id=123456789012345678,roles=[],guild_permissions=NS(manage_guild=True,administrator=True))
+        interaction=NS(guild=NS(id=1),user=user,channel=NS(id=934054991965077564,parent_id=None),
+                       channel_id=934054991965077564,response=NS(send_message=AsyncMock(),defer=AsyncMock()))
+        with patch.object(b,'store',self.db),patch.object(b,'GUILD_ID',1),patch.object(controls.workflow,'play',new_callable=AsyncMock) as play:
+            await controls.play_game(b,interaction,self.sid,1)
+            play.assert_not_awaited()
+            self.assertIn('not a registered GM',interaction.response.send_message.call_args.args[0])
+            interaction.response.defer.assert_not_awaited()
+
+    async def test_only_home_team_gms_can_simulate_each_game(self):
+        b=self.bot
+        high,partner,low=123456789012345678,223456789012345678,323456789012345678
+        self.db.set_series_gms(1,self.sid,[high,partner],[low],99)
+        for number in range(1,8):
+            high_home=number in (1,2,5,7)
+            self.assertEqual(self.db.can_play_game(1,self.sid,high,number),high_home)
+            self.assertEqual(self.db.can_play_game(1,self.sid,partner,number),high_home)
+            self.assertEqual(self.db.can_play_game(1,self.sid,low,number),not high_home)
+        user=NS(id=low,roles=[],guild_permissions=NS(manage_guild=False,administrator=False))
+        channel=NS(id=934054991965077564,parent_id=None)
+        ctx=NS(guild=NS(id=1),author=user,channel=channel)
+        interaction=NS(guild=ctx.guild,user=user,channel=channel,channel_id=channel.id,
+                       response=NS(send_message=AsyncMock(),defer=AsyncMock()))
+        with patch.object(b,'store',self.db),patch.object(b,'GUILD_ID',1),patch.object(controls.workflow,'play',new_callable=AsyncMock) as play:
+            with self.assertRaisesRegex(b.commands.CheckFailure,'away team'):
+                await b.sim.callback(ctx,text=f'Game 1 {self.sid}')
+            await controls.play_game(b,interaction,self.sid,1)
+            self.assertIn('away team',interaction.response.send_message.call_args.args[0])
+            play.assert_not_awaited()
+
     async def test_verified_registry_fallback_and_explicit_revoke(self):
         import json,base64
         uid=123456789012345678

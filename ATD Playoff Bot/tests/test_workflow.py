@@ -31,6 +31,45 @@ def sheet_rows(data):
 
 
 class SetupParsingTests(unittest.TestCase):
+    def test_charlotte_numbered_hornets_logo_is_distinct_from_new_orleans(self):
+        emojis=[dict(name='Hornets',id='101'),dict(name='Hornets~2',id='102')]
+        self.assertEqual(workflow.team_logo('Charlotte Hornets',emojis),'<:Hornets~2:102>')
+        self.assertEqual(workflow.team_logo('New Orleans Hornets',emojis),'<:Hornets:101>')
+
+    def test_real_server_hornets_id_maps_to_charlotte_without_display_suffix(self):
+        emojis=[dict(name='Hornets',id='1363958096744943636'),dict(name='NOH',id='1488470143947247646')]
+        self.assertEqual(workflow.team_logo('Charlotte Hornets',emojis),'<:Hornets:1363958096744943636>')
+        self.assertEqual(workflow.team_logo('New Orleans Hornets',emojis),'<:NOH:1488470143947247646>')
+
+    def test_numbered_charlotte_emoji_can_select_quarterfinal_winner(self):
+        data=[dict(seed=i,name=name,logo='unused') for i,name in enumerate(
+            ['Charlotte Hornets','New Orleans Hornets']+[f'Team{i}' for i in range(3,9)],1)]
+        self.assertEqual(workflow.winner_seeds(':Hornets~2: 2 3 4 5 6 7 8',data),list(range(1,9)))
+
+    def test_quarterfinal_winners_support_discord_and_text_emojis(self):
+        names=['New Orleans Hornets','Denver Nuggets','Philadelphia 76ers','Cleveland Cavaliers','Los Angeles Lakers','Toronto Raptors','Chicago Bulls','Minnesota Timberwolves','Milwaukee Bucks','Sacramento Kings','Detroit Pistons','Los Angeles Clippers','Oklahoma City Thunder','New York Knicks','Boston Celtics','Memphis Grizzlies']
+        data=[dict(seed=i+1,name=n,logo=f'<:Logo{i+1}:{1000+i}>') for i,n in enumerate(names)]
+        text=':NOH: :MIL2: :Cavs: :Lakers: :76ers_Old: :DET: :Nuggets: :CHI:'
+        self.assertEqual(workflow.winner_seeds(text,data),[1,9,4,5,3,11,2,7])
+        self.assertEqual(workflow.winner_seeds('<a:Other:1000> 9 4 5 3 11 2 7',data),[1,9,4,5,3,11,2,7])
+        self.assertEqual(workflow.winner_seeds('<:NOH:9999> :MIL2: 4 5 3 11 2 7',data),[1,9,4,5,3,11,2,7])
+        for invalid in ('1 9 4 5 3 11 2 1',':Unknown: 9 4 5 3 11 2 7','1 2','99 9 4 5 3 11 2 7'):
+            with self.assertRaises(ValueError):workflow.winner_seeds(invalid,data)
+
+    def test_atd115_shared_players_are_scoped_and_limited_to_two(self):
+        data=teams()
+        data[1]['roster'][0]=copy.deepcopy(data[0]['roster'][0])
+        with tempfile.TemporaryDirectory() as tmp:
+            for atd in (114,115):
+                db=Store(Path(tmp)/f'{atd}.sqlite3')
+                if atd==115:
+                    db.install_setup(1,atd,data,SOURCE,99)
+                else:
+                    with self.assertRaises(ValueError):db.install_setup(1,atd,data,SOURCE,99)
+            data[2]['roster'][0]=copy.deepcopy(data[0]['roster'][0])
+            db=Store(Path(tmp)/'three.sqlite3')
+            with self.assertRaises(ValueError):db.install_setup(1,115,data,SOURCE,99)
+
     def test_exact_standings_decimal_seeds_and_logo_identity(self):
         rows=[['Team','Wins','Losses','GM']]+[[f'Team {i}',str(60-i/100),'22','GM'] for i in range(1,18)]
         result=workflow.standings(rows)

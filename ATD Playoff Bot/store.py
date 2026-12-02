@@ -118,6 +118,34 @@ class Store:
         with self.connection() as c:
             return unpack(c.execute('SELECT * FROM teams WHERE season=? AND seed=?',(season['id'],seed)).fetchone())
 
+    def set_scoring_priorities(self,guild,seed,first,second,actor):
+        """Change future-game roles atomically, retaining immutable game snapshots."""
+        names=[str(first).strip().casefold()]
+        if second is not None:names.append(str(second).strip().casefold())
+        if not all(names) or len(set(names))!=len(names):
+            raise ValueError('Choose two different roster players as first and second options.')
+        with self.connection(True) as c:
+            season=unpack(c.execute('SELECT * FROM seasons WHERE guild=? AND active=1',(guild,)).fetchone())
+            team=unpack(c.execute('SELECT * FROM teams WHERE season=? AND seed=?',(season['id'],seed)).fetchone())
+            available={p['name'].strip().casefold() for p in team['roster']}
+            if not set(names)<=available:
+                raise ValueError('Both scoring options must belong to this team.')
+            def apply(target):
+                for p in target['roster']:
+                    p['profile'].pop('scoring_priority',None)
+                    name=p['name'].strip().casefold()
+                    if name in names:p['profile']['scoring_priority']=names.index(name)+1
+            apply(team)
+            c.execute('UPDATE teams SET data=? WHERE season=? AND seed=?',(json.dumps(team),season['id'],seed))
+            for row in c.execute('SELECT * FROM series WHERE season=?',(season['id'],)).fetchall():
+                s=unpack(row)
+                changed=False
+                for key in ('high','low'):
+                    if s[key]['seed']==seed:apply(s[key]);changed=True
+                if changed:self._save_series(c,s)
+            self.log(c,actor,'scoring_priorities',dict(season=season['id'],seed=seed,first=first,second=second))
+            return team
+
     def _insert_series(self,c,season,stage,slot,a,b):
         high,low=sorted((a,b),key=lambda t:t['seed'])
         s=dict(season=season['id'],guild=season['guild'],is_test=season.get('is_test',False),stage=stage,slot=slot,high=high,low=low,
@@ -143,7 +171,8 @@ class Store:
         for t in teams:
             engine.validate_roster(t['roster'])
             names.extend(p['name'].casefold() for p in t['roster'])
-        if len(set(names))!=160 or len({t['logo'] for t in teams})!=16 or len({t['name'].casefold() for t in teams})!=16:
+        shared_ok=atd==115 and all(names.count(n)<=2 for n in names)
+        if (len(set(names))!=160 and not shared_ok) or len({t['logo'] for t in teams})!=16 or len({t['name'].casefold() for t in teams})!=16:
             raise ValueError('Duplicate teams, logos or players were found. No setup was saved.')
         with self.connection(True) as c:
             if still_current is not None and not still_current():
@@ -265,6 +294,13 @@ class Store:
         stage=max((s['stage'] for s in rows),default=0)
         return [s for s in rows if s['stage']==stage and self.can_play(guild,s['id'],user)]
 
+    def can_play_game(self,guild,sid,user,number):
+        if not 1 <= number <= 7 or not self.can_play(guild,sid,user):
+            return False
+        s=self.series(guild,sid)
+        home=s['high'] if engine.HOME_HIGH[number-1] else s['low']
+        return user in self.team_gms(guild,home['seed'])
+
     def set_series_gms(self,guild,sid,high,low,actor):
         if set(high)&set(low):
             raise ValueError('A GM cannot represent both teams in a series.')
@@ -337,7 +373,19 @@ class Store:
             if s['base'] is None:
                 raise ValueError('Set official voting odds with !simodds, or close ballots with !simclosevotes first.')
             seed=secrets.token_hex(32)
-            g=engine.simulate(s,number,seed)
+            override=s.pop('next_winner',None)
+            series_winner=s.get('series_winner')
+            if series_winner is not None:
+                if not s.get('series_winner_path'):
+                    s['series_winner_path']=engine.series_winner_path(s,series_winner,seed)
+                    self.log(c,actor,'series_winner_path',dict(series=sid,seed=seed,wins=s['wins'],path=s['series_winner_path'].copy()))
+                override=s['series_winner_path'].pop(0)
+            g=engine.simulate(s,number,seed,forced_winner=override)
+            if series_winner is not None:
+                g['series_winner_override']=series_winner
+            if override is not None:
+                g['forced_winner']=override
+                self.log(c,actor,'winner_override_applied',dict(series=sid,number=number,winner=override))
             s['wins'][g['winner']]+=1
             s['votes_open']=False
             s['complete']=max(s['wins'])==4
@@ -368,6 +416,72 @@ class Store:
             winners=[s['high'] if s['wins'][0]==4 else s['low'] for s in current]
             result=[self._insert_series(c,season,stage+1,i//2,winners[i],winners[i+1]) for i in range(0,len(winners),2)]
             self.log(c,actor,'advance',dict(season=season['id'],stage=stage+1))
+            return result
+
+    def set_series_winner(self,guild,sid,seed,actor):
+        with self.connection(True) as c:
+            s=self.series(guild,sid)
+            if s['season']!=self.season(guild)['id'] or s['complete']:
+                raise ValueError('Choose an unfinished series in the active tournament. Completed results cannot be changed.')
+            seeds=[s['high']['seed'],s['low']['seed']]
+            if seed!=0 and seed not in seeds:
+                raise ValueError('Choose a seed playing in this series, or 0 to clear the override.')
+            s.pop('next_winner',None)
+            s.pop('series_winner_path',None)
+            if seed==0:
+                s.pop('series_winner',None)
+            else:
+                s['series_winner']=seeds.index(seed)
+            self._save_series(c,s)
+            self.log(c,actor,'series_winner',dict(series=sid,seed=seed,wins=s['wins']))
+            return s
+
+    def set_next_winner(self,guild,sid,seed,actor):
+        with self.connection(True) as c:
+            s=self.series(guild,sid)
+            if s['season']!=self.season(guild)['id'] or s['complete']:
+                raise ValueError('Choose an unfinished series in the active tournament.')
+            seeds=[s['high']['seed'],s['low']['seed']]
+            if seed!=0 and seed not in seeds:
+                raise ValueError('Choose a seed playing in this series, or 0 to clear the override.')
+            if seed==0:
+                s.pop('next_winner',None)
+            else:
+                s['next_winner']=seeds.index(seed)
+            self._save_series(c,s)
+            self.log(c,actor,'next_winner',dict(series=sid,seed=seed,number=sum(s['wins'])+1))
+            return s
+
+    def quarterfinals(self,guild,seeds,actor):
+        if len(seeds)!=8 or len(set(seeds))!=8:
+            raise ValueError('Supply eight different winning seeds, one from each Round of 16 matchup.')
+        season=self.season(guild)
+        with self.connection(True) as c:
+            rows=[unpack(r) for r in c.execute('SELECT * FROM series WHERE season=? ORDER BY stage,slot',(season['id'],))]
+            if len(rows)!=8 or any(s['stage']!=1 for s in rows):
+                raise ValueError('This command needs the opening bracket; later rounds already exist or setup is incomplete.')
+            chosen=[]
+            for s in rows:
+                winners=[t for t in (s['high'],s['low']) if t['seed'] in seeds]
+                if len(winners)!=1:
+                    raise ValueError(f"Choose one winner from #{s['high']['seed']} vs #{s['low']['seed']}.")
+                winner=winners[0]
+                if s['complete']:
+                    recorded=s['high'] if s['wins'][0]==4 else s['low']
+                    if recorded['seed']!=winner['seed']:
+                        raise ValueError('A supplied winner conflicts with a saved series result. Nothing was changed.')
+                elif c.execute('SELECT 1 FROM games WHERE series=?',(s['id'],)).fetchone():
+                    raise ValueError('An unfinished series already has saved games. Finish it before importing winners.')
+                chosen.append(winner)
+            for s,winner in zip(rows,chosen):
+                if not s['complete']:
+                    s.update(complete=True,votes_open=False,external_winner_seed=winner['seed'])
+                    s['wins']=[4 if t['seed']==winner['seed'] else 0 for t in (s['high'],s['low'])]
+                    s['external_score_unknown']=True
+                    s.pop('next_winner',None)
+                    self._save_series(c,s)
+            result=[self._insert_series(c,season,2,i//2,chosen[i],chosen[i+1]) for i in range(0,8,2)]
+            self.log(c,actor,'import_round16_winners',dict(season=season['id'],seeds=seeds,score_unknown=True))
             return result
 
     def cancel(self,guild,atd,actor):

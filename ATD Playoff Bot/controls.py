@@ -34,6 +34,10 @@ async def problem(interaction,error):
 
 
 async def play_game(api,interaction,sid,number,update_panel=False):
+    commish_allowed=(interaction.guild is not None
+                     and api.sim_commissioner(SimpleNamespace(author=interaction.user,guild=interaction.guild))
+                     and api.channel_allowed(interaction.channel,interaction.channel_id)
+                     and (not api.GUILD_ID or interaction.guild.id==api.GUILD_ID))
     gm_allowed=(interaction.guild is not None and api.channel_allowed(interaction.channel,interaction.channel_id)
                 and (not api.GUILD_ID or interaction.guild.id==api.GUILD_ID)
                 and api.store.can_play(interaction.guild.id,sid,interaction.user.id))
@@ -42,8 +46,11 @@ async def play_game(api,interaction,sid,number,update_panel=False):
             gm_allowed=api.store.focus(interaction.guild.id,interaction.channel_id)==sid
         except ValueError:
             gm_allowed=False
-    if not authorized(api,interaction) and not gm_allowed:
-        await interaction.response.send_message('Only commissioners or registered GMs of this series can play its games.',ephemeral=True)
+    if not commish_allowed and not gm_allowed:
+        await interaction.response.send_message(api.SIM_ACCESS_DENIED,ephemeral=True)
+        return
+    if not commish_allowed and not api.store.can_play_game(interaction.guild.id,sid,interaction.user.id,number):
+        await interaction.response.send_message(api.SIM_HOME_ONLY,ephemeral=True)
         return
     await interaction.response.defer()
     try:

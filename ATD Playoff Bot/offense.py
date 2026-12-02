@@ -1,0 +1,198 @@
+"""Allocate attempts before outcomes, then condition on game score.
+
+2.1 couples free throws to current shot activity and concentrates usage modestly.
+The original 2.0 path remains frozen for seeded replays.
+
+Voting still selects the winner. The score constraint conditions shot makes,
+never adds attempts to an individual because they missed. Physical/tactical
+effects are bounded modelling assumptions, not measured head-to-head effects.
+"""
+import math
+import matchups
+import tendencies
+import spacing
+import defense
+
+
+def distribute(rng,total,weights):
+    result=[0]*len(weights)
+    if total<=0:return result
+    if sum(weights)<=0:raise ValueError('No eligible shooter.')
+    # Low-variance allocation preserves player tendencies without inventing
+    # exact shot counts. Fractional opportunities remain possible.
+    raw=[total*w/sum(weights) for w in weights]
+    result=[int(x) for x in raw]
+    for _ in range(total-sum(result)):
+        j=rng.choices(range(len(weights)),weights=[x-int(x) for x in raw])[0]
+        result[j]+=1;raw[j]=int(raw[j])
+    return result
+
+
+def conditioned_makes(rng,events,score):
+    """Independent shot priors conditioned on their points summing to score."""
+    n=len(events);tables=[None]*(n+1)
+    tables[n]=[1.0]+[0.0]*score
+    for i in range(n-1,-1,-1):
+        _,value,p=events[i];tail=tables[i+1]
+        row=[(1-p)*x for x in tail]
+        for s in range(value,score+1):row[s]+=p*tail[s-value]
+        tables[i]=row
+    if not tables[0][score]>0:raise ValueError('Shot budget cannot produce the game score.')
+    made=[];remaining=score
+    for i,(player,value,p) in enumerate(events):
+        chance=p*tables[i+1][remaining-value]/tables[i][remaining] if remaining>=value else 0
+        hit=rng.random()<chance
+        made.append(hit)
+        if hit:remaining-=value
+    assert remaining==0
+    return made
+
+
+def scoring_load(player):
+    """Season scoring possessions per 36 (FGA + .44 FTA) and true shooting."""
+    fga=max(1,matchups.per36(player,'fga',14));fta=matchups.per36(player,'fta',4)
+    load=fga+.44*fta
+    return load,matchups.per36(player,'pts',0)/(2*load),fga/load
+
+
+def skill_touches(player,starter):
+    """Neutral FGA rate for engine 2.4, before minutes, defense and form.
+
+    Drawn fouls are scoring possessions too, and teammates feed the efficient
+    option. The superlinear load term replaces role tiers, so two similar
+    scorers get similar touches instead of falling on either side of a step.
+    """
+    load,ts,fga_share=scoring_load(player)
+    quality=matchups.clamp((ts/.55)**1.5,.75,1.25)
+    # A per-36 rate earned over 41 minutes a night understates a star whose
+    # minutes are capped at 37 here. Reserves' rates get no such credit.
+    stamina=matchups.clamp((player['profile'].get('min') or 36)/36,1,1.2)**.60 if starter else .75
+    return load*(load/17)**.75*quality*fga_share*matchups.impact(player)**2*stamina
+
+
+def make_box(rng,players,score,context,roles,coupled=False,dynamic=False,skill_usage=False):
+    minutes=context['minutes'];plans=[]
+    for i,p in enumerate(players):
+        profile=p['profile'];duel=context['duels'][i];physical=context['physical'][i]
+        fga=matchups.per36(p,'fga',14)
+        volume,three=tendencies.shooting(p)
+        share=matchups.clamp(volume/max(1,fga),0,.80)
+        raw_two=(profile.get('fgm',fga*.48)-profile.get('tpm',0))/max(1,profile.get('fga',fga)-profile.get('tpa',0))
+        rim=matchups.rim_share(p)
+        drop=.07*duel['outside']*(1-rim)+.12*max(context['interior']*rim,duel['post']*duel['post_exposure'])
+        form=rng.gauss(0,1) if dynamic else 0
+        if skill_usage:drop*=.80  # 2.4: help and direct defense overlap.
+        two=matchups.clamp(raw_two-drop+physical['two_bonus']+.018*form,.20,.85)
+        three=matchups.clamp(three+context['three_adjustments'][i]+physical['three_bonus']+.025*form,.10,.65)
+        # Roles guide opportunity; favorable efficiency moves touches toward
+        # the better matchup. Historical FGA, rather than points, sets volume.
+        efficiency=(2*two*(1-share)+3*three*share)
+        reference=max(.5,2*matchups.clamp(raw_two,.2,.85)*(1-share)+3*tendencies.shooting(p)[1]*share)
+        # Denials and difficult entries also reduce touches; efficiency alone
+        # is insufficient, especially against an elite post defender.
+        access=max(.55,1-.16*duel['outside']-.30*duel['post']*duel['post_exposure'])
+        tactic=matchups.clamp(efficiency/reference,.70,1.15)*physical['opportunity']*access
+        if skill_usage:
+            # Shot quality and access describe the same defender. A star facing
+            # an elite one still gets the ball; mostly his efficiency suffers.
+            tactic=(matchups.clamp(efficiency/reference,.70,1.15)*access)**.50*physical['opportunity']**.70
+        role=roles[i]['scoring_multiplier'] if coupled else 1+(roles[i]['scoring_multiplier']-1)*.65
+        # A modest concentration preserves high-usage options in all-star rosters.
+        usage=fga*(max(1,fga)/14)**.35 if coupled else fga
+        weight=usage*minutes[i]/36*role*matchups.impact(p)*tactic*rng.uniform(.94,1.06)
+        plans.append(dict(weight=weight,base=usage*role*matchups.impact(p),form=form,two=two,three=three,share=share,
+                          ft=matchups.clamp(profile.get('ft_pct',.75),.35,.98),
+                          fta=matchups.per36(p,'fta',4)*minutes[i]/36*context['free_throws'],tactic=tactic))
+    if dynamic:
+        # Explicit first-option instructions set a leading neutral touch rate,
+        # before minutes, defense, fouls or nightly form affect opportunities.
+        # No name-specific boosts, fixed point quotas or comeback score scripts.
+        if skill_usage:
+            for i,p in enumerate(players):plans[i]['base']=skill_touches(p,i<5)
+            # The second option is settled first so the first still leads him.
+            for priority,lead in ((2,1.05),(1,1.15)):
+                for i,p in enumerate(players[:5]):
+                    if p['profile'].get('scoring_priority')!=priority:continue
+                    others=[x['base'] for j,x in enumerate(plans[:5]) if j!=i
+                            and (priority==1 or players[j]['profile'].get('scoring_priority')!=1)]
+                    plans[i]['base']=max(plans[i]['base'],lead*max(others))
+        for i,p in enumerate(players[:5]):
+            if not skill_usage and p['profile'].get('scoring_priority')==1:
+                plans[i]['base']=max(plans[i]['base'],1.35*max(x['base'] for j,x in enumerate(plans[:5]) if j!=i))
+        for i,plan in enumerate(plans):
+            role=roles[i]['scoring']
+            sigma=.28 if role=='Primary scorer' else .23 if role=='Secondary scorer' else .18
+            usage=matchups.clamp(math.exp(rng.gauss(-sigma*sigma/2,sigma)+.08*plan['form']),.50,1.95)
+            plan['usage_form']=usage
+            plan['weight']=plan['base']*minutes[i]/36*plan['tactic']*usage
+    if skill_usage:
+        # Fewer shots than the player's own season means better ones, and the
+        # reverse. Bounded; uses expected touches, never realized outcomes.
+        total=sum(x['weight'] for x in plans)
+        for i,(p,plan) in enumerate(zip(players,plans)):
+            normal=matchups.per36(p,'fga',14)*minutes[i]/36
+            if normal<=0 or total<=0:continue
+            relief=matchups.clamp(1-85*plan['weight']/total/normal,-.5,.5)
+            plan['two']=matchups.clamp(plan['two']+.06*relief,.20,.85)
+            plan['three']=matchups.clamp(plan['three']+.03*relief,.10,.65)
+    if coupled:
+        # Ten historical ball-dominant roles cannot all draw their old FTA.
+        # Couple each player's free throws to their allocated shot activity,
+        # preserving their selected season's FTA/FGA tendency (including bigs).
+        ratios=[matchups.clamp(matchups.per36(p,'fta',4)/max(1,matchups.per36(p,'fga',14)),0,1.2)
+                *matchups.clamp(context['free_throws'],.85,1.15) for p in players]
+        total_weight=sum(x['weight'] for x in plans)
+        point_rate=sum(x['weight']*(2*x['two']*(1-x['share'])+3*x['three']*x['share']+ratio*x['ft'])
+                       for x,ratio in zip(plans,ratios))/total_weight
+        attempts=max(60,min(120,round(score/max(.65,point_rate))+rng.randint(-3,3)))
+        shots=distribute(rng,attempts,[x['weight'] for x in plans])
+        free_weights=[n*ratio for n,ratio in zip(shots,ratios)]
+        ft_count=max(0,min(60,round(sum(free_weights)*rng.uniform(.90,1.10))))
+        frees=distribute(rng,ft_count,free_weights)
+    else:
+        ft_count=max(4,round(sum(x['fta'] for x in plans)*rng.uniform(.90,1.10)))
+        ft_count=min(45,ft_count)
+        ft_average=sum(x['fta']*x['ft'] for x in plans)/max(.001,sum(x['fta'] for x in plans))
+        average=sum(x['weight']*(2*x['two']*(1-x['share'])+3*x['three']*x['share']) for x in plans)/sum(x['weight'] for x in plans)
+        # Team pace is conditioned on the official score, not individual misses.
+        attempts=round((score-ft_count*ft_average)/max(.65,average))+rng.randint(-3,3)
+        attempts=max(60,min(120,attempts))
+        shots=distribute(rng,attempts,[x['weight'] for x in plans])
+        free_weights=[x['fta'] for x in plans]
+        if not sum(free_weights):free_weights=[x['weight'] for x in plans]
+        frees=distribute(rng,ft_count,free_weights)
+    events=[];box=[]
+    for i,(p,plan) in enumerate(zip(players,plans)):
+        share=matchups.clamp(plan['share']*context['motion_volume'][i],0,.85)
+        threes=min(shots[i],int(shots[i]*share)+(rng.random()<shots[i]*share%1))
+        events.extend([(i,3,plan['three'])]*threes+[(i,2,plan['two'])]*(shots[i]-threes)+[(i,1,plan['ft'])]*frees[i])
+        profile=p['profile'];phys=context['physical'][i]
+        box.append(dict(name=p['name'],year=p['year'],position=p['position'],min=minutes[i],pts=0,
+            fgm=0,fga=shots[i],tpm=0,tpa=threes,ftm=0,fta=frees[i],ast=0,tov=0,reb=0,oreb=0,dreb=0,stl=0,blk=0,
+            pf=context['fouls'][i],fouled_out=context['fouls'][i]==6,
+            offensive_role=roles[i]['scoring'],playmaking_role=roles[i]['creation'],
+            matchup_two_pct=round(plan['two'],4),matchup_three_pct=round(plan['three'],4),
+            projected_three_attempts36=round(tendencies.shooting(p)[0],3),
+            motion_shooter=bool(profile.get('motion_shooter')),motion_defense_system=context['motion_system'][i],
+            season_rebound_expectation=round(matchups.per36(p,'reb',6)*minutes[i]/36,3),
+            direct_outside_defense=context['duels'][i]['outside'],direct_post_defense=context['duels'][i]['post'],
+            physical_matchup=phys,tactical_opportunity=round(plan['tactic'],4),
+            attempt_model=('role-coupled field goals and free throws before conditioned outcomes' if coupled else 'attempts allocated before conditioned shot outcomes'),modern_era_projection=True,
+            foul_rate_estimated='pf' not in profile,rim_share_estimated='rim_share' not in profile,
+            adp_impact=matchups.impact(p),perimeter_resistance=context['perimeter'][i],interior_resistance=context['interior']))
+    for (i,value,_),hit in zip(events,conditioned_makes(rng,events,score)):
+        if not hit:continue
+        row=box[i];row['pts']+=value
+        if value==1:row['ftm']+=1
+        else:
+            row['fgm']+=1
+            if value==3:row['tpm']+=1
+    if dynamic:
+        for row,plan in zip(box,plans):
+            row.update(game_usage_multiplier=round(plan['usage_form'],4),game_shooting_form=round(plan['form'],4),
+                       attempt_model='season scoring load, efficiency and form; coupled free throws' if skill_usage else
+                                     'variable game usage and form; role-coupled field goals and free throws')
+    assists=spacing.assists(rng,players,box,context['perimeter'])
+    turnovers,means=defense.turnovers(rng,players,box,assists,context['duels'])
+    for i,row in enumerate(box):row.update(ast=assists[i],tov=turnovers[i],expected_turnovers=round(means[i],4))
+    return box

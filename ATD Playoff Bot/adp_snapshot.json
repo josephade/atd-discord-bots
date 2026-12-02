@@ -1,0 +1,1806 @@
+{
+  "source": "https://docs.google.com/spreadsheets/d/1mMhFPnoye0hAObNyntMLv4IGBS5_6ZVGVCNpQDHndJ4/edit#gid=1913792129",
+  "as_of": "2026-12-01",
+  "players": {
+    "michaeljordan": {
+      "name": "Michael Jordan",
+      "adp": 1.5
+    },
+    "lebronjames": {
+      "name": "LeBron James",
+      "adp": 1.6
+    },
+    "stephencurry": {
+      "name": "Stephen Curry",
+      "adp": 3.95
+    },
+    "shaquilleoneal": {
+      "name": "Shaquille O'Neal",
+      "adp": 4.05
+    },
+    "kevingarnett": {
+      "name": "Kevin Garnett",
+      "adp": 4.25
+    },
+    "magicjohnson": {
+      "name": "Magic Johnson",
+      "adp": 6.5
+    },
+    "kareemabduljabbar": {
+      "name": "Kareem Abdul-Jabbar",
+      "adp": 6.95
+    },
+    "larrybird": {
+      "name": "Larry Bird",
+      "adp": 8.0
+    },
+    "hakeemolajuwon": {
+      "name": "Hakeem Olajuwon",
+      "adp": 9.5
+    },
+    "jerrywest": {
+      "name": "Jerry West",
+      "adp": 10.2
+    },
+    "kobebryant": {
+      "name": "Kobe Bryant",
+      "adp": 12.0
+    },
+    "timduncan": {
+      "name": "Tim Duncan",
+      "adp": 12.0
+    },
+    "victorwembanyama": {
+      "name": "Victor Wembanyama",
+      "adp": 12.15
+    },
+    "kevindurant": {
+      "name": "Kevin Durant",
+      "adp": 15.55
+    },
+    "kawhileonard": {
+      "name": "Kawhi Leonard",
+      "adp": 15.55
+    },
+    "dwyanewade": {
+      "name": "Dwyane Wade",
+      "adp": 16.5
+    },
+    "chrispaul": {
+      "name": "Chris Paul",
+      "adp": 16.5
+    },
+    "davidrobinson": {
+      "name": "David Robinson",
+      "adp": 18.55
+    },
+    "nikolajokic": {
+      "name": "Nikola Jokic",
+      "adp": 18.75
+    },
+    "shaigilgeousalexander": {
+      "name": "Shai Gilgeous-Alexander",
+      "adp": 19.56
+    },
+    "stevenash": {
+      "name": "Steve Nash",
+      "adp": 19.75
+    },
+    "tracymcgrady": {
+      "name": "Tracy McGrady",
+      "adp": 22.25
+    },
+    "billwalton": {
+      "name": "Bill Walton",
+      "adp": 22.6
+    },
+    "giannisantetokounmpo": {
+      "name": "Giannis Antetokounmpo",
+      "adp": 23.65
+    },
+    "oscarrobertson": {
+      "name": "Oscar Robertson",
+      "adp": 24.55
+    },
+    "wiltchamberlain": {
+      "name": "Wilt Chamberlain",
+      "adp": 24.95
+    },
+    "dirknowitzki": {
+      "name": "Dirk Nowitzki",
+      "adp": 26.05
+    },
+    "joelembiid": {
+      "name": "Joel Embiid",
+      "adp": 28.5
+    },
+    "jamesharden": {
+      "name": "James Harden",
+      "adp": 28.8
+    },
+    "lukadoncic": {
+      "name": "Luka Doncic",
+      "adp": 30.6
+    },
+    "anthonydavis": {
+      "name": "Anthony Davis",
+      "adp": 32.65
+    },
+    "juliuserving": {
+      "name": "Julius Erving",
+      "adp": 32.7
+    },
+    "karlmalone": {
+      "name": "Karl Malone",
+      "adp": 32.7
+    },
+    "billrussell": {
+      "name": "Bill Russell",
+      "adp": 33.45
+    },
+    "paulgeorge": {
+      "name": "Paul George",
+      "adp": 33.7
+    },
+    "jaysontatum": {
+      "name": "Jayson Tatum",
+      "adp": 33.95
+    },
+    "granthill": {
+      "name": "Grant Hill",
+      "adp": 36.35
+    },
+    "scottiepippen": {
+      "name": "Scottie Pippen",
+      "adp": 38.1
+    },
+    "charlesbarkley": {
+      "name": "Charles Barkley",
+      "adp": 38.95
+    },
+    "pennyhardaway": {
+      "name": "Penny Hardaway",
+      "adp": 39.05
+    },
+    "draymondgreen": {
+      "name": "Draymond Green",
+      "adp": 39.5
+    },
+    "manuginobili": {
+      "name": "Manu Ginobili",
+      "adp": 40.55
+    },
+    "reggiemiller": {
+      "name": "Reggie Miller",
+      "adp": 43.1
+    },
+    "bobmcadoo": {
+      "name": "Bob McAdoo",
+      "adp": 45.25
+    },
+    "clydedrexler": {
+      "name": "Clyde Drexler",
+      "adp": 45.25
+    },
+    "jimmybutler": {
+      "name": "Jimmy Butler",
+      "adp": 45.35
+    },
+    "rayallen": {
+      "name": "Ray Allen",
+      "adp": 46.55
+    },
+    "waltfrazier": {
+      "name": "Walt Frazier",
+      "adp": 46.85
+    },
+    "damianlillard": {
+      "name": "Damian Lillard",
+      "adp": 49.15
+    },
+    "paulpierce": {
+      "name": "Paul Pierce",
+      "adp": 51.55
+    },
+    "dwighthoward": {
+      "name": "Dwight Howard",
+      "adp": 52.25
+    },
+    "johnhavlicek": {
+      "name": "John Havlicek",
+      "adp": 54.5
+    },
+    "patrickewing": {
+      "name": "Patrick Ewing",
+      "adp": 54.8
+    },
+    "jasonkidd": {
+      "name": "Jason Kidd",
+      "adp": 55.6
+    },
+    "mosesmalone": {
+      "name": "Moses Malone",
+      "adp": 56.35
+    },
+    "rickbarry": {
+      "name": "Rick Barry",
+      "adp": 57.25
+    },
+    "vincecarter": {
+      "name": "Vince Carter",
+      "adp": 57.7
+    },
+    "willisreed": {
+      "name": "Willis Reed",
+      "adp": 57.8
+    },
+    "russellwestbrook": {
+      "name": "Russell Westbrook",
+      "adp": 59.45
+    },
+    "sidneymoncrief": {
+      "name": "Sidney Moncrief",
+      "adp": 61.25
+    },
+    "anthonyedwards": {
+      "name": "Anthony Edwards",
+      "adp": 61.95
+    },
+    "chrismullin": {
+      "name": "Chris Mullin",
+      "adp": 62.15
+    },
+    "rasheedwallace": {
+      "name": "Rasheed Wallace",
+      "adp": 63.45
+    },
+    "shawnkemp": {
+      "name": "Shawn Kemp",
+      "adp": 64.3
+    },
+    "tyresehaliburton": {
+      "name": "Tyrese Haliburton",
+      "adp": 65.3
+    },
+    "alonzomourning": {
+      "name": "Alonzo Mourning",
+      "adp": 65.55
+    },
+    "markprice": {
+      "name": "Mark Price",
+      "adp": 67.2
+    },
+    "deronwilliams": {
+      "name": "Deron Williams",
+      "adp": 68.6
+    },
+    "klaythompson": {
+      "name": "Klay Thompson",
+      "adp": 72.25
+    },
+    "kylelowry": {
+      "name": "Kyle Lowry",
+      "adp": 72.35
+    },
+    "marquesjohnson": {
+      "name": "Marques Johnson",
+      "adp": 72.45
+    },
+    "terryporter": {
+      "name": "Terry Porter",
+      "adp": 72.6
+    },
+    "brandonroy": {
+      "name": "Brandon Roy",
+      "adp": 73.4
+    },
+    "eddiejones": {
+      "name": "Eddie Jones",
+      "adp": 73.7
+    },
+    "garypayton": {
+      "name": "Gary Payton",
+      "adp": 74.25
+    },
+    "karlanthonytowns": {
+      "name": "Karl-Anthony Towns",
+      "adp": 76.6
+    },
+    "rashardlewis": {
+      "name": "Rashard Lewis",
+      "adp": 78.56
+    },
+    "chaunceybillups": {
+      "name": "Chauncey Billups",
+      "adp": 78.9
+    },
+    "isiahthomas": {
+      "name": "Isiah Thomas",
+      "adp": 79.05
+    },
+    "johnstockton": {
+      "name": "John Stockton",
+      "adp": 79.6
+    },
+    "kevinjohnson": {
+      "name": "Kevin Johnson",
+      "adp": 80.95
+    },
+    "shawnmarion": {
+      "name": "Shawn Marion",
+      "adp": 81.3
+    },
+    "bobbyjones": {
+      "name": "Bobby Jones",
+      "adp": 82.25
+    },
+    "chetholmgren": {
+      "name": "Chet Holmgren",
+      "adp": 83.45
+    },
+    "davecowens": {
+      "name": "Dave Cowens",
+      "adp": 84.0
+    },
+    "devinbooker": {
+      "name": "Devin Booker",
+      "adp": 84.6
+    },
+    "andreikirilenko": {
+      "name": "Andrei Kirilenko",
+      "adp": 87.35
+    },
+    "evanmobley": {
+      "name": "Evan Mobley",
+      "adp": 87.5
+    },
+    "victoroladipo": {
+      "name": "Victor Oladipo",
+      "adp": 90.1
+    },
+    "jalenbrunson": {
+      "name": "Jalen Brunson",
+      "adp": 90.45
+    },
+    "larrynancesr": {
+      "name": "Larry Nance Sr.",
+      "adp": 90.65
+    },
+    "marcgasol": {
+      "name": "Marc Gasol",
+      "adp": 90.65
+    },
+    "pejastojakovic": {
+      "name": "Peja Stojakovic",
+      "adp": 92.2
+    },
+    "joedumars": {
+      "name": "Joe Dumars",
+      "adp": 92.6
+    },
+    "rudygobert": {
+      "name": "Rudy Gobert",
+      "adp": 98.4
+    },
+    "boblanier": {
+      "name": "Bob Lanier",
+      "adp": 98.55
+    },
+    "kyrieirving": {
+      "name": "Kyrie Irving",
+      "adp": 100.3
+    },
+    "georgegervin": {
+      "name": "George Gervin",
+      "adp": 100.45
+    },
+    "jalenwilliams": {
+      "name": "Jalen Williams",
+      "adp": 101.0
+    },
+    "jrueholiday": {
+      "name": "Jrue Holiday",
+      "adp": 101.2
+    },
+    "khrismiddleton": {
+      "name": "Khris Middleton",
+      "adp": 101.3
+    },
+    "paugasol": {
+      "name": "Pau Gasol",
+      "adp": 101.35
+    },
+    "alleniverson": {
+      "name": "Allen Iverson",
+      "adp": 101.75
+    },
+    "cadecunningham": {
+      "name": "Cade Cunningham",
+      "adp": 105.9
+    },
+    "gilbertarenas": {
+      "name": "Gilbert Arenas",
+      "adp": 106.45
+    },
+    "jamesworthy": {
+      "name": "James Worthy",
+      "adp": 106.7
+    },
+    "alhorford": {
+      "name": "Al Horford",
+      "adp": 106.75
+    },
+    "alexenglish": {
+      "name": "Alex English",
+      "adp": 107.9
+    },
+    "andreiguodala": {
+      "name": "Andre Iguodala",
+      "adp": 108.0
+    },
+    "mikeconley": {
+      "name": "Mike Conley",
+      "adp": 111.25
+    },
+    "pascalsiakam": {
+      "name": "Pascal Siakam",
+      "adp": 112.25
+    },
+    "mitchrichmond": {
+      "name": "Mitch Richmond",
+      "adp": 113.75
+    },
+    "kevinmchale": {
+      "name": "Kevin McHale",
+      "adp": 114.6
+    },
+    "danmajerle": {
+      "name": "Dan Majerle",
+      "adp": 115.55
+    },
+    "chrisbosh": {
+      "name": "Chris Bosh",
+      "adp": 116.1
+    },
+    "derrickwhite": {
+      "name": "Derrick White",
+      "adp": 116.8
+    },
+    "jarenjacksonjr": {
+      "name": "Jaren Jackson Jr.",
+      "adp": 117.6
+    },
+    "jaylenbrown": {
+      "name": "Jaylen Brown",
+      "adp": 118.35
+    },
+    "lameloball": {
+      "name": "LaMelo Ball",
+      "adp": 118.7
+    },
+    "oganunoby": {
+      "name": "OG Anunoby",
+      "adp": 121.2
+    },
+    "scottiebarnes": {
+      "name": "Scottie Barnes",
+      "adp": 123.9
+    },
+    "donovanmitchell": {
+      "name": "Donovan Mitchell",
+      "adp": 124.1
+    },
+    "derekharper": {
+      "name": "Derek Harper",
+      "adp": 124.15
+    },
+    "bamadebayo": {
+      "name": "Bam Adebayo",
+      "adp": 124.4
+    },
+    "bradleybeal": {
+      "name": "Bradley Beal",
+      "adp": 125.85
+    },
+    "dannygranger": {
+      "name": "Danny Granger",
+      "adp": 127.05
+    },
+    "derrickrose": {
+      "name": "Derrick Rose",
+      "adp": 128.1
+    },
+    "elginbaylor": {
+      "name": "Elgin Baylor",
+      "adp": 128.85
+    },
+    "horacegrant": {
+      "name": "Horace Grant",
+      "adp": 130.0
+    },
+    "jacksikma": {
+      "name": "Jack Sikma",
+      "adp": 130.8
+    },
+    "jeffhornacek": {
+      "name": "Jeff Hornacek",
+      "adp": 132.1
+    },
+    "lamarodom": {
+      "name": "Lamar Odom",
+      "adp": 132.1
+    },
+    "mikalbridges": {
+      "name": "Mikal Bridges",
+      "adp": 132.65
+    },
+    "paulmillsap": {
+      "name": "Paul Millsap",
+      "adp": 132.8
+    },
+    "zionwilliamson": {
+      "name": "Zion Williamson",
+      "adp": 133.2
+    },
+    "barondavis": {
+      "name": "Baron Davis",
+      "adp": 133.35
+    },
+    "paulpressey": {
+      "name": "Paul Pressey",
+      "adp": 135.35
+    },
+    "dannygreen": {
+      "name": "Danny Green",
+      "adp": 136.2
+    },
+    "dougchristie": {
+      "name": "Doug Christie",
+      "adp": 136.85
+    },
+    "gordonhayward": {
+      "name": "Gordon Hayward",
+      "adp": 137.45
+    },
+    "herseyhawkins": {
+      "name": "Hersey Hawkins",
+      "adp": 138.0
+    },
+    "kevinlove": {
+      "name": "Kevin Love",
+      "adp": 138.35
+    },
+    "laurimarkkanen": {
+      "name": "Lauri Markkanen",
+      "adp": 141.35
+    },
+    "mettaworldpeace": {
+      "name": "Ron Artest",
+      "adp": 141.55
+    },
+    "michaelcooper": {
+      "name": "Michael Cooper",
+      "adp": 145.55
+    },
+    "blakegriffin": {
+      "name": "Blake Griffin",
+      "adp": 146.05
+    },
+    "walterdavis": {
+      "name": "Walter Davis",
+      "adp": 146.3
+    },
+    "shanebattier": {
+      "name": "Shane Battier",
+      "adp": 147.1
+    },
+    "desmondbane": {
+      "name": "Desmond Bane",
+      "adp": 147.15
+    },
+    "artisgilmore": {
+      "name": "Artis Gilmore",
+      "adp": 151.1
+    },
+    "bobdandridge": {
+      "name": "Bob Dandridge",
+      "adp": 152.0
+    },
+    "chriswebber": {
+      "name": "Chris Webber",
+      "adp": 152.3
+    },
+    "dariusgarland": {
+      "name": "Darius Garland",
+      "adp": 154.2
+    },
+    "davidthompson": {
+      "name": "David Thompson",
+      "adp": 154.35
+    },
+    "dennisrodman": {
+      "name": "Dennis Rodman",
+      "adp": 154.5
+    },
+    "jamorant": {
+      "name": "Ja Morant",
+      "adp": 155.9
+    },
+    "joejohnson": {
+      "name": "Joe Johnson",
+      "adp": 157.85
+    },
+    "tyresemaxey": {
+      "name": "Tyrese Maxey",
+      "adp": 158.3
+    },
+    "bernardking": {
+      "name": "Bernard King",
+      "adp": 158.8
+    },
+    "chetwalker": {
+      "name": "Chet Walker",
+      "adp": 159.6
+    },
+    "conniehawkins": {
+      "name": "Connie Hawkins",
+      "adp": 159.8
+    },
+    "dennisjohnson": {
+      "name": "Dennis Johnson",
+      "adp": 164.3
+    },
+    "dikembemutombo": {
+      "name": "Dikembe Mutombo",
+      "adp": 165.6
+    },
+    "dominiquewilkins": {
+      "name": "Dominique Wilkins",
+      "adp": 166.6
+    },
+    "hedoturkoglu": {
+      "name": "Hedo Turkoglu",
+      "adp": 167.75
+    },
+    "jamalmurray": {
+      "name": "Jamal Murray",
+      "adp": 168.15
+    },
+    "joakimnoah": {
+      "name": "Joakim Noah",
+      "adp": 168.65
+    },
+    "kikivandeweghe": {
+      "name": "Kiki VanDeWeghe",
+      "adp": 168.7
+    },
+    "latrellsprewell": {
+      "name": "Latrell Sprewell",
+      "adp": 168.95
+    },
+    "louhudson": {
+      "name": "Lou Hudson",
+      "adp": 169.1
+    },
+    "luoldeng": {
+      "name": "Luol Deng",
+      "adp": 170.95
+    },
+    "reggielewis": {
+      "name": "Reggie Lewis",
+      "adp": 172.15
+    },
+    "ronharper": {
+      "name": "Ron Harper",
+      "adp": 173.85
+    },
+    "stevesmith": {
+      "name": "Steve Smith",
+      "adp": 173.9
+    },
+    "tayshaunprince": {
+      "name": "Tayshaun Prince",
+      "adp": 174.05
+    },
+    "timhardawaysr": {
+      "name": "Tim Hardaway Sr.",
+      "adp": 175.2
+    },
+    "tysonchandler": {
+      "name": "Tyson Chandler",
+      "adp": 175.55
+    },
+    "eltonbrand": {
+      "name": "Elton Brand",
+      "adp": 175.9
+    },
+    "paulwestphal": {
+      "name": "Paul Westphal",
+      "adp": 179.35
+    },
+    "michaelfinley": {
+      "name": "Michael Finley",
+      "adp": 180.7
+    },
+    "benwallace": {
+      "name": "Ben Wallace",
+      "adp": 180.85
+    },
+    "billycunningham": {
+      "name": "Billy Cunningham",
+      "adp": 180.9
+    },
+    "carmeloanthony": {
+      "name": "Carmelo Anthony",
+      "adp": 181.1
+    },
+    "georgehill": {
+      "name": "George Hill",
+      "adp": 181.6
+    },
+    "gorandragic": {
+      "name": "Goran Dragic",
+      "adp": 183.15
+    },
+    "gusjohnson": {
+      "name": "Gus Johnson",
+      "adp": 184.0
+    },
+    "johnwall": {
+      "name": "John Wall",
+      "adp": 184.7
+    },
+    "michaelredd": {
+      "name": "Michael Redd",
+      "adp": 187.5
+    },
+    "natethurmond": {
+      "name": "Nate Thurmond",
+      "adp": 188.2
+    },
+    "richardhamilton": {
+      "name": "Richard Hamilton",
+      "adp": 188.95
+    },
+    "samperkins": {
+      "name": "Sam Perkins",
+      "adp": 190.05
+    },
+    "tonyparker": {
+      "name": "Tony Parker",
+      "adp": 190.7
+    },
+    "amarestoudemire": {
+      "name": "Amar'e Stoudemire",
+      "adp": 191.0
+    },
+    "franzwagner": {
+      "name": "Franz Wagner",
+      "adp": 192.35
+    },
+    "samjones": {
+      "name": "Sam Jones",
+      "adp": 195.2
+    },
+    "traeyoung": {
+      "name": "Trae Young",
+      "adp": 197.75
+    },
+    "wesleymatthews": {
+      "name": "Wesley Matthews",
+      "adp": 198.05
+    },
+    "nicolasbatum": {
+      "name": "Nicolas Batum",
+      "adp": 200.65
+    },
+    "alvanadams": {
+      "name": "Alvan Adams",
+      "adp": 200.85
+    },
+    "andrewbogut": {
+      "name": "Andrew Bogut",
+      "adp": 201.05
+    },
+    "antoniomcdyess": {
+      "name": "Antonio McDyess",
+      "adp": 202.5
+    },
+    "arvydassabonis": {
+      "name": "Arvydas Sabonis",
+      "adp": 204.0
+    },
+    "bobpettit": {
+      "name": "Bob Pettit",
+      "adp": 204.9
+    },
+    "davidwest": {
+      "name": "David West",
+      "adp": 205.1
+    },
+    "detlefschrempf": {
+      "name": "Detlef Schrempf",
+      "adp": 205.65
+    },
+    "glenrice": {
+      "name": "Glen Rice",
+      "adp": 206.45
+    },
+    "guswilliams": {
+      "name": "Gus Williams",
+      "adp": 206.45
+    },
+    "isaiahthomas": {
+      "name": "Isaiah Thomas",
+      "adp": 207.15
+    },
+    "ivicazubac": {
+      "name": "Ivica Zubac",
+      "adp": 208.85
+    },
+    "joshhoward": {
+      "name": "Josh Howard",
+      "adp": 209.15
+    },
+    "kembawalker": {
+      "name": "Kemba Walker",
+      "adp": 209.6
+    },
+    "kirkhinrich": {
+      "name": "Kirk Hinrich",
+      "adp": 210.4
+    },
+    "kristapsporzingis": {
+      "name": "Kristaps Porzingis",
+      "adp": 210.75
+    },
+    "kylekorver": {
+      "name": "Kyle Korver",
+      "adp": 211.1
+    },
+    "robertcovington": {
+      "name": "Robert Covington",
+      "adp": 212.85
+    },
+    "roberthorry": {
+      "name": "Robert Horry",
+      "adp": 213.15
+    },
+    "robertparish": {
+      "name": "Robert Parish",
+      "adp": 214.85
+    },
+    "terrellbrandon": {
+      "name": "Terrell Brandon",
+      "adp": 215.05
+    },
+    "jarrettallen": {
+      "name": "Jarrett Allen",
+      "adp": 216.15
+    },
+    "daleellis": {
+      "name": "Dale Ellis",
+      "adp": 219.6
+    },
+    "geraldwallace": {
+      "name": "Gerald Wallace",
+      "adp": 220.2
+    },
+    "michaelporterjr": {
+      "name": "Michael Porter Jr.",
+      "adp": 220.55
+    },
+    "tinyarchibald": {
+      "name": "Tiny Archibald",
+      "adp": 221.15
+    },
+    "yaoming": {
+      "name": "Yao Ming",
+      "adp": 221.2
+    },
+    "andrewwiggins": {
+      "name": "Andrew Wiggins",
+      "adp": 221.55
+    },
+    "aarongordon": {
+      "name": "Aaron Gordon",
+      "adp": 222.65
+    },
+    "alexcaruso": {
+      "name": "Alex Caruso",
+      "adp": 222.8
+    },
+    "amenthompson": {
+      "name": "Amen Thompson",
+      "adp": 223.3
+    },
+    "anthonymason": {
+      "name": "Anthony Mason",
+      "adp": 225.15
+    },
+    "bobbyphills": {
+      "name": "Bobby Phills",
+      "adp": 225.4
+    },
+    "borisdiaw": {
+      "name": "Boris Diaw",
+      "adp": 226.65
+    },
+    "braddaugherty": {
+      "name": "Brad Daugherty",
+      "adp": 228.4
+    },
+    "bradmiller": {
+      "name": "Brad Miller",
+      "adp": 229.9
+    },
+    "brentbarry": {
+      "name": "Brent Barry",
+      "adp": 232.95
+    },
+    "brooklopez": {
+      "name": "Brook Lopez",
+      "adp": 233.35
+    },
+    "byronscott": {
+      "name": "Byron Scott",
+      "adp": 235.05
+    },
+    "dannyainge": {
+      "name": "Danny Ainge",
+      "adp": 237.8
+    },
+    "deaaronfox": {
+      "name": "De'Aaron Fox",
+      "adp": 240.7
+    },
+    "dickvanarsdale": {
+      "name": "Dick Van Arsdale",
+      "adp": 240.95
+    },
+    "lafayettelever": {
+      "name": "Fat Lever",
+      "adp": 242.1
+    },
+    "fredvanvleet": {
+      "name": "Fred VanVleet",
+      "adp": 242.15
+    },
+    "jamaalwilkes": {
+      "name": "Jamaal Wilkes",
+      "adp": 242.85
+    },
+    "jasonterry": {
+      "name": "Jason Terry",
+      "adp": 243.2
+    },
+    "jermaineoneal": {
+      "name": "Jermaine O'Neal",
+      "adp": 244.55
+    },
+    "joshsmith": {
+      "name": "Josh Smith",
+      "adp": 245.15
+    },
+    "mauricecheeks": {
+      "name": "Maurice Cheeks",
+      "adp": 246.45
+    },
+    "ottoporterjr": {
+      "name": "Otto Porter Jr.",
+      "adp": 247.55
+    },
+    "rolandoblackman": {
+      "name": "Rolando Blackman",
+      "adp": 247.8
+    },
+    "samcassell": {
+      "name": "Sam Cassell",
+      "adp": 249.95
+    },
+    "scottwedman": {
+      "name": "Scott Wedman",
+      "adp": 250.3
+    },
+    "sleepyfloyd": {
+      "name": "Sleepy Floyd",
+      "adp": 250.35
+    },
+    "vladedivac": {
+      "name": "Vlade Divac",
+      "adp": 251.15
+    },
+    "mookieblaylock": {
+      "name": "Mookie Blaylock",
+      "adp": 251.3
+    },
+    "cliffordrobinson": {
+      "name": "Clifford Robinson",
+      "adp": 251.4
+    },
+    "jamalmashburn": {
+      "name": "Jamal Mashburn",
+      "adp": 254.5
+    },
+    "halgreer": {
+      "name": "Hal Greer",
+      "adp": 254.55
+    },
+    "austinreaves": {
+      "name": "Austin Reaves",
+      "adp": 254.8
+    },
+    "bensimmons": {
+      "name": "Ben Simmons",
+      "adp": 257.3
+    },
+    "billlaimbeer": {
+      "name": "Bill Laimbeer",
+      "adp": 258.7
+    },
+    "boblove": {
+      "name": "Bob Love",
+      "adp": 259.25
+    },
+    "brandoningram": {
+      "name": "Brandon Ingram",
+      "adp": 260.15
+    },
+    "briantaylor": {
+      "name": "Brian Taylor",
+      "adp": 261.05
+    },
+    "buckwilliams": {
+      "name": "Buck Williams",
+      "adp": 262.0
+    },
+    "caronbutler": {
+      "name": "Caron Butler",
+      "adp": 262.05
+    },
+    "danroundfield": {
+      "name": "Dan Roundfield",
+      "adp": 268.25
+    },
+    "danilogallinari": {
+      "name": "Danilo Gallinari",
+      "adp": 268.9
+    },
+    "deniavdija": {
+      "name": "Deni Avdija",
+      "adp": 269.1
+    },
+    "derrickcoleman": {
+      "name": "Derrick Coleman",
+      "adp": 269.8
+    },
+    "elvinhayes": {
+      "name": "Elvin Hayes",
+      "adp": 273.7
+    },
+    "fredbrown": {
+      "name": "Fred Brown",
+      "adp": 274.75
+    },
+    "garyharris": {
+      "name": "Gary Harris",
+      "adp": 274.9
+    },
+    "herbjones": {
+      "name": "Herb Jones",
+      "adp": 275.25
+    },
+    "isaiahhartenstein": {
+      "name": "Isaiah Hartenstein",
+      "adp": 275.55
+    },
+    "jadenmcdaniels": {
+      "name": "Jaden McDaniels",
+      "adp": 275.95
+    },
+    "jalenduren": {
+      "name": "Jalen Duren",
+      "adp": 276.2
+    },
+    "jeromekersey": {
+      "name": "Jerome Kersey",
+      "adp": 276.55
+    },
+    "jjredick": {
+      "name": "JJ Redick",
+      "adp": 277.8
+    },
+    "jonmcglocklin": {
+      "name": "Jon McGlocklin",
+      "adp": 279.25
+    },
+    "kerrykittles": {
+      "name": "Kerry Kittles",
+      "adp": 280.4
+    },
+    "lamarcusaldridge": {
+      "name": "LaMarcus Aldridge",
+      "adp": 281.2
+    },
+    "larryjohnson": {
+      "name": "Larry Johnson",
+      "adp": 282.65
+    },
+    "marcuscamby": {
+      "name": "Marcus Camby",
+      "adp": 283.8
+    },
+    "marcussmart": {
+      "name": "Marcus Smart",
+      "adp": 285.4
+    },
+    "mikemiller": {
+      "name": "Mike Miller",
+      "adp": 286.1
+    },
+    "nene": {
+      "name": "Nene Hilario",
+      "adp": 287.59
+    },
+    "philchenier": {
+      "name": "Phil Chenier",
+      "adp": 287.7
+    },
+    "philsmith": {
+      "name": "Phil Smith",
+      "adp": 289.06
+    },
+    "pjbrown": {
+      "name": "PJ Brown",
+      "adp": 289.4
+    },
+    "ralphsampson": {
+      "name": "Ralph Sampson",
+      "adp": 290.1
+    },
+    "richardjefferson": {
+      "name": "Richard Jefferson",
+      "adp": 290.55
+    },
+    "robertwilliams": {
+      "name": "Robert Williams",
+      "adp": 290.8
+    },
+    "rodstrickland": {
+      "name": "Rod Strickland",
+      "adp": 290.9
+    },
+    "rogerbrown": {
+      "name": "Roger Brown",
+      "adp": 292.05
+    },
+    "samlacey": {
+      "name": "Sam Lacey",
+      "adp": 292.4
+    },
+    "sergeibaka": {
+      "name": "Serge Ibaka",
+      "adp": 292.55
+    },
+    "stevefrancis": {
+      "name": "Steve Francis",
+      "adp": 293.11
+    },
+    "theoratliff": {
+      "name": "Theo Ratliff",
+      "adp": 294.35
+    },
+    "tonikukoc": {
+      "name": "Toni Kukoc",
+      "adp": 296.3
+    },
+    "trevorariza": {
+      "name": "Trevor Ariza",
+      "adp": 296.46
+    },
+    "wesunseld": {
+      "name": "Wes Unseld",
+      "adp": 297.05
+    },
+    "wesleyperson": {
+      "name": "Wesley Person",
+      "adp": 297.1
+    },
+    "zachlavine": {
+      "name": "Zach LaVine",
+      "adp": 297.95
+    },
+    "drazenpetrovic": {
+      "name": "Drazen Petrovic",
+      "adp": 298.69
+    },
+    "gregballard": {
+      "name": "Greg Ballard",
+      "adp": 298.9
+    },
+    "docrivers": {
+      "name": "Doc Rivers",
+      "adp": 299.25
+    },
+    "jasonrichardson": {
+      "name": "Jason Richardson",
+      "adp": 299.36
+    },
+    "jrsmith": {
+      "name": "JR Smith",
+      "adp": 300.0
+    },
+    "rodneymccray": {
+      "name": "Rodney McCray",
+      "adp": 300.2
+    },
+    "randysmith": {
+      "name": "Randy Smith",
+      "adp": 301.15
+    },
+    "jimpaxson": {
+      "name": "Jim Paxson",
+      "adp": 301.94
+    },
+    "allanhouston": {
+      "name": "Allan Houston",
+      "adp": 302.05
+    },
+    "konknueppel": {
+      "name": "Kon Knueppel",
+      "adp": 302.1
+    },
+    "lonzoball": {
+      "name": "Lonzo Ball",
+      "adp": 302.6
+    },
+    "mikebibby": {
+      "name": "Mike Bibby",
+      "adp": 302.85
+    },
+    "ausarthompson": {
+      "name": "Ausar Thompson",
+      "adp": 303.7
+    },
+    "cooperflagg": {
+      "name": "Cooper Flagg",
+      "adp": 303.95
+    },
+    "davedebusschere": {
+      "name": "Dave DeBusschere",
+      "adp": 305.0
+    },
+    "donbuse": {
+      "name": "Don Buse",
+      "adp": 305.05
+    },
+    "dylanharper": {
+      "name": "Dylan Harper",
+      "adp": 305.15
+    },
+    "malcolmbrogdon": {
+      "name": "Malcolm Brogdon",
+      "adp": 305.9
+    },
+    "natemcmillan": {
+      "name": "Nate McMillan",
+      "adp": 305.9
+    },
+    "rajabell": {
+      "name": "Raja Bell",
+      "adp": 305.95
+    },
+    "juliusrandle": {
+      "name": "Julius Randle",
+      "adp": 306.55
+    },
+    "jamesposey": {
+      "name": "James Posey",
+      "adp": 307.0
+    },
+    "larrykenon": {
+      "name": "Larry Kenon",
+      "adp": 307.0
+    },
+    "tomchambers": {
+      "name": "Tom Chambers",
+      "adp": 307.2
+    },
+    "domantassabonis": {
+      "name": "Domantas Sabonis",
+      "adp": 307.65
+    },
+    "joeingles": {
+      "name": "Joe Ingles",
+      "adp": 307.9
+    },
+    "kennyanderson": {
+      "name": "Kenny Anderson",
+      "adp": 308.22
+    },
+    "duncanrobinson": {
+      "name": "Duncan Robinson",
+      "adp": 308.75
+    },
+    "jerrysloan": {
+      "name": "Jerry Sloan",
+      "adp": 308.8
+    },
+    "normnixon": {
+      "name": "Norm Nixon",
+      "adp": 309.0
+    },
+    "casonwallace": {
+      "name": "Cason Wallace",
+      "adp": 309.0
+    },
+    "alperensengun": {
+      "name": "Alperen Sengun",
+      "adp": 309.0
+    },
+    "williewise": {
+      "name": "Willie Wise",
+      "adp": 309.05
+    },
+    "bryonrussell": {
+      "name": "Bryon Russell",
+      "adp": 309.65
+    },
+    "booutlaw": {
+      "name": "Bo Outlaw",
+      "adp": 310.03
+    },
+    "stephoncastle": {
+      "name": "Stephon Castle",
+      "adp": 310.44
+    },
+    "jalenrose": {
+      "name": "Jalen Rose",
+      "adp": 310.49
+    },
+    "dannymanning": {
+      "name": "Danny Manning",
+      "adp": 310.76
+    },
+    "derrickmckey": {
+      "name": "Derrick McKey",
+      "adp": 310.87
+    },
+    "alvinrobertson": {
+      "name": "Alvin Robertson",
+      "adp": 310.96
+    },
+    "thabosefolosha": {
+      "name": "Thabo Sefolosha",
+      "adp": 310.98
+    },
+    "jaecrowder": {
+      "name": "Jae Crowder",
+      "adp": 311.26
+    },
+    "deandreayton": {
+      "name": "Deandre Ayton",
+      "adp": 311.41
+    },
+    "dorianfinneysmith": {
+      "name": "Dorian Finney-Smith",
+      "adp": 311.65
+    },
+    "normanpowell": {
+      "name": "Norman Powell",
+      "adp": 311.98
+    },
+    "jalenjohnson": {
+      "name": "Jalen Johnson",
+      "adp": 312.0
+    },
+    "dysondaniels": {
+      "name": "Dyson Daniels",
+      "adp": 312.04
+    },
+    "ludort": {
+      "name": "Lu Dort",
+      "adp": 312.8
+    },
+    "johnnymoore": {
+      "name": "Johnny Moore",
+      "adp": 313.31
+    },
+    "terrycummings": {
+      "name": "Terry Cummings",
+      "adp": 313.45
+    },
+    "mychalthompson": {
+      "name": "Mychal Thompson",
+      "adp": 313.62
+    },
+    "jalensuggs": {
+      "name": "Jalen Suggs",
+      "adp": 313.8
+    },
+    "darrellarmstrong": {
+      "name": "Darrell Armstrong",
+      "adp": 313.98
+    },
+    "calvinnatt": {
+      "name": "Calvin Natt",
+      "adp": 314.0
+    },
+    "gailgoodrich": {
+      "name": "Gail Goodrich",
+      "adp": 314.02
+    },
+    "kenyonmartin": {
+      "name": "Kenyon Martin",
+      "adp": 314.17
+    },
+    "louiedampier": {
+      "name": "Louie Dampier",
+      "adp": 314.2
+    },
+    "dejountemurray": {
+      "name": "Dejounte Murray",
+      "adp": 314.31
+    },
+    "nicolasclaxton": {
+      "name": "Nicolas Claxton",
+      "adp": 314.37
+    },
+    "deandrejordan": {
+      "name": "DeAndre Jordan",
+      "adp": 314.49
+    },
+    "otisbirdsong": {
+      "name": "Otis Birdsong",
+      "adp": 314.57
+    },
+    "rajonrondo": {
+      "name": "Rajon Rondo",
+      "adp": 314.73
+    },
+    "kentaviouscaldwellpope": {
+      "name": "Kentavious Caldwell-Pope",
+      "adp": 315.03
+    },
+    "cjmccollum": {
+      "name": "CJ McCollum",
+      "adp": 315.19
+    },
+    "riksmits": {
+      "name": "Rik Smits",
+      "adp": 315.29
+    },
+    "jerrylucas": {
+      "name": "Jerry Lucas",
+      "adp": 315.31
+    },
+    "tonyallen": {
+      "name": "Tony Allen",
+      "adp": 315.32
+    },
+    "wallyszczerbiak": {
+      "name": "Wally Szczerbiak",
+      "adp": 315.6
+    },
+    "chuckperson": {
+      "name": "Chuck Person",
+      "adp": 315.97
+    },
+    "clintcapela": {
+      "name": "Clint Capela",
+      "adp": 316.14
+    },
+    "anthonyparker": {
+      "name": "Anthony Parker",
+      "adp": 316.42
+    },
+    "demarcuscousins": {
+      "name": "DeMarcus Cousins",
+      "adp": 316.72
+    },
+    "tobiasharris": {
+      "name": "Tobias Harris",
+      "adp": 316.73
+    },
+    "brucebowen": {
+      "name": "Bruce Bowen",
+      "adp": 316.76
+    },
+    "andrewbynum": {
+      "name": "Andrew Bynum",
+      "adp": 316.79
+    },
+    "michealrayrichardson": {
+      "name": "Micheal Ray Richardson",
+      "adp": 316.92
+    },
+    "mylesturner": {
+      "name": "Myles Turner",
+      "adp": 316.93
+    },
+    "adriandantley": {
+      "name": "Adrian Dantley",
+      "adp": 317.01
+    },
+    "johncollins": {
+      "name": "John Collins",
+      "adp": 317.02
+    },
+    "petemaravich": {
+      "name": "Pete Maravich",
+      "adp": 317.1
+    },
+    "waltbellamy": {
+      "name": "Walt Bellamy",
+      "adp": 317.12
+    },
+    "paulsilas": {
+      "name": "Paul Silas",
+      "adp": 317.14
+    },
+    "treymurphy": {
+      "name": "Trey Murphy",
+      "adp": 317.39
+    },
+    "johnstarks": {
+      "name": "John Starks",
+      "adp": 317.43
+    },
+    "kevinmartin": {
+      "name": "Kevin Martin",
+      "adp": 317.5
+    },
+    "seanelliott": {
+      "name": "Sean Elliott",
+      "adp": 317.67
+    },
+    "jamessilas": {
+      "name": "James Silas",
+      "adp": 317.77
+    },
+    "darryldawkins": {
+      "name": "Darryl Dawkins",
+      "adp": 318.02
+    },
+    "kendallgill": {
+      "name": "Kendall Gill",
+      "adp": 318.14
+    },
+    "bobcousy": {
+      "name": "Bob Cousy",
+      "adp": 318.23
+    },
+    "jusufnurkic": {
+      "name": "Jusuf Nurkic",
+      "adp": 318.32
+    },
+    "andreroberson": {
+      "name": "Andre Roberson",
+      "adp": 318.32
+    },
+    "stevenadams": {
+      "name": "Steven Adams",
+      "adp": 318.35
+    },
+    "quinnbuckner": {
+      "name": "Quinn Buckner",
+      "adp": 318.39
+    },
+    "nickielalexanderwalker": {
+      "name": "Nickiel Alexander-Walker",
+      "adp": 318.46
+    },
+    "nickanderson": {
+      "name": "Nick Anderson",
+      "adp": 318.46
+    },
+    "lonnieshelton": {
+      "name": "Lonnie Shelton",
+      "adp": 318.48
+    },
+    "mowilliams": {
+      "name": "Mo Williams",
+      "adp": 318.5
+    },
+    "cedricmaxwell": {
+      "name": "Cedric Maxwell",
+      "adp": 318.52
+    },
+    "tomboerwinkle": {
+      "name": "Tom Boerwinkle",
+      "adp": 318.57
+    },
+    "richieguerin": {
+      "name": "Richie Guerin",
+      "adp": 318.61
+    },
+    "normvanlier": {
+      "name": "Norm Van Lier",
+      "adp": 318.66
+    },
+    "ryananderson": {
+      "name": "Ryan Anderson",
+      "adp": 318.68
+    },
+    "davebing": {
+      "name": "Dave Bing",
+      "adp": 318.68
+    },
+    "worldbfree": {
+      "name": "World B. Free",
+      "adp": 318.75
+    },
+    "lennywilkens": {
+      "name": "Lenny Wilkens",
+      "adp": 318.77
+    },
+    "zachrandolph": {
+      "name": "Zach Randolph",
+      "adp": 318.77
+    },
+    "tylawson": {
+      "name": "Ty Lawson",
+      "adp": 318.77
+    },
+    "tomsanders": {
+      "name": "Tom Sanders",
+      "adp": 318.77
+    },
+    "mehmetokur": {
+      "name": "Mehmet Okur",
+      "adp": 318.77
+    },
+    "xaviermcdaniel": {
+      "name": "Xavier McDaniel",
+      "adp": 318.77
+    },
+    "raywilliams": {
+      "name": "Ray Williams",
+      "adp": 318.77
+    },
+    "spencerhaywood": {
+      "name": "Spencer Haywood",
+      "adp": 318.77
+    },
+    "charlesoakley": {
+      "name": "Charles Oakley",
+      "adp": 318.77
+    },
+    "jameernelson": {
+      "name": "Jameer Nelson",
+      "adp": 318.77
+    },
+    "bengordon": {
+      "name": "Ben Gordon",
+      "adp": 318.77
+    },
+    "demarderozan": {
+      "name": "DeMar DeRozan",
+      "adp": 318.77
+    },
+    "larryhughes": {
+      "name": "Larry Hughes",
+      "adp": 318.77
+    },
+    "billcartwright": {
+      "name": "Bill Cartwright",
+      "adp": 318.77
+    },
+    "ericbledsoe": {
+      "name": "Eric Bledsoe",
+      "adp": 318.77
+    },
+    "meldaniels": {
+      "name": "Mel Daniels",
+      "adp": 318.77
+    },
+    "bobbysimmons": {
+      "name": "Bobby Simmons",
+      "adp": 318.77
+    },
+    "dolphschayes": {
+      "name": "Dolph Schayes",
+      "adp": 318.77
+    },
+    "billbridges": {
+      "name": "Bill Bridges",
+      "adp": 318.77
+    },
+    "jacktwyman": {
+      "name": "Jack Twyman",
+      "adp": 318.77
+    },
+    "eddiejohnson": {
+      "name": "Eddie Johnson",
+      "adp": 318.77
+    },
+    "zelmobeaty": {
+      "name": "Zelmo Beaty",
+      "adp": 318.77
+    },
+    "mauricestokes": {
+      "name": "Maurice Stokes",
+      "adp": 318.77
+    },
+    "calvinmurphy": {
+      "name": "Calvin Murphy",
+      "adp": 318.77
+    },
+    "hotrodwilliams": {
+      "name": "Hot Rod Williams",
+      "adp": 318.77
+    },
+    "michealwilliams": {
+      "name": "Micheal Williams",
+      "adp": 318.77
+    },
+    "rickyrubio": {
+      "name": "Ricky Rubio",
+      "adp": 318.77
+    },
+    "channingfrye": {
+      "name": "Channing Frye",
+      "adp": 318.77
+    },
+    "charlieward": {
+      "name": "Charlie Ward",
+      "adp": 318.77
+    },
+    "brianwinters": {
+      "name": "Brian Winters",
+      "adp": 318.77
+    },
+    "georgemcginnis": {
+      "name": "George McGinnis",
+      "adp": 318.77
+    },
+    "danissel": {
+      "name": "Dan Issel",
+      "adp": 318.77
+    },
+    "stephonmarbury": {
+      "name": "Stephon Marbury",
+      "adp": 318.77
+    },
+    "andremiller": {
+      "name": "Andre Miller",
+      "adp": 318.77
+    },
+    "markaguirre": {
+      "name": "Mark Aguirre",
+      "adp": 318.77
+    },
+    "billsharman": {
+      "name": "Bill Sharman",
+      "adp": 318.77
+    },
+    "dontedivincenzo": {
+      "name": "Donte Divincenzo",
+      "adp": 318.77
+    },
+    "toumanicamara": {
+      "name": "Toumani Camara",
+      "adp": 318.77
+    },
+    "dillonbrooks": {
+      "name": "Dillon Brooks",
+      "adp": 318.77
+    },
+    "otisthorpe": {
+      "name": "Otis Thorpe",
+      "adp": 318.77
+    },
+    "mauricelucas": {
+      "name": "Maurice Lucas",
+      "adp": 318.77
+    },
+    "glennrobinson": {
+      "name": "Glenn Robinson",
+      "adp": 318.77
+    },
+    "earlmonroe": {
+      "name": "Earl Monroe",
+      "adp": 321.0
+    }
+  }
+}

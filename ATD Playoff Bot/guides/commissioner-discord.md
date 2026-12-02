@@ -43,3 +43,10 @@
 `!simtest <name>` ? create an explicitly labelled test season; then use automatic setup or manual controls.
 
 Commissioners can also use every viewing/voting command in the GM guide. `series ID` is the ID shown by the bot, not an ATD number or seed. For private threads, add the bot explicitly. Cards/box scores are simulated basketball stats, while commissioned voting odds decide the winner. Saved results cannot be rerolled.
+
+
+**Start at the Quarterfinals**
+Load the ATD normally, then use `!simquarterfinals <eight winning seeds>` in the private admin channel. Team emojis also work, for example `!simquarterfinals :NOH: :MIL2: :Cavs: :Lakers: :76ers_Old: :DET: :Nuggets: :CHI:`. Supply one winner from each opening matchup: 1/16, 8/9, 4/13, 5/12, 2/15, 7/10, 3/14, 6/11. Input order does not matter. The bot preserves bracket placement and HCA seeding. It imports winners without creating fictional game stats or claiming series scores. Conflicting or partly simulated series are rejected without changes.
+
+**Choose the series winner**
+PRIVATE: `!simwinner <series ID> <winning seed>`. This guarantees the selected team wins this best-of-seven series. Continue using `!sim Game N` normally. The bot samples a random remaining series path, weighted by voting odds, HCA and penalties, with the selected team guaranteed to clinch. It can finish 4-0, 4-1, 4-2 or 4-3 as the existing score allows; it does not script a 0-3 comeback. The setting survives restarts and does not carry into the next round. `!simwinner <series ID> 0` clears it for future games. Saved results never change. Public cards keep their usual presentation; the private audit/export records the override.

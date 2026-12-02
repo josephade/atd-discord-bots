@@ -9,6 +9,11 @@ from decimal import Decimal, InvalidOperation
 
 import engine
 import historical
+import adp_impact
+import modern
+import spacing
+import tendencies
+import physical
 import sheet_source
 
 _setup_locks={}
@@ -20,6 +25,37 @@ ROOT=Path(__file__).resolve().parent
 
 def compact(value):
     return re.sub(r'[^a-z0-9]','',str(value).casefold())
+
+
+def winner_seeds(text,teams):
+    """Resolve eight seeds or team emojis against this tournament only."""
+    tokens=[t for t in re.split(r'[\s,]+',text.strip()) if t]
+    if len(tokens)!=8:
+        raise ValueError('Use !simquarterfinals followed by eight team emojis or winning seed numbers.')
+    def key(name):
+        return compact(re.sub(r'~\d+$','',name))
+    aliases={compact(k):compact(v) for k,v in json.loads((ROOT/'team_aliases.json').read_text(encoding='utf-8')).items()}
+    seeds=[]
+    for token in tokens:
+        if token.isdigit():
+            matches=[t for t in teams if t['seed']==int(token)]
+        else:
+            custom=re.fullmatch(r'<a?:([^:]+):(\d+)>',token)
+            short=re.fullmatch(r':([^:]+):',token)
+            if not custom and not short:
+                raise ValueError(f'Unrecognized team {token}. Use a team emoji or seed number.')
+            name=(custom or short)[1]
+            target=aliases.get(compact(name),aliases.get(key(name),key(name)))
+            if custom:
+                target=aliases.get(custom[2],target)
+            exact=[t for t in teams if t['logo']==token or (custom and re.search(r':'+re.escape(custom[2])+r'>$',t['logo']))]
+            matches=exact or [t for t in teams if compact(t['name'])==target or key(re.sub(r'^<a?:|:\d+>$','',t['logo']).strip(':'))==key(name)]
+        if len(matches)!=1:
+            raise ValueError(f'Team {token} does not uniquely match the active playoff teams. Use its seed number.')
+        seeds.append(matches[0]['seed'])
+    if len(set(seeds))!=8:
+        raise ValueError('Choose eight different winning teams; the same team was supplied more than once.')
+    return seeds
 
 
 def parse_request(text):
@@ -70,8 +106,11 @@ def standings(rows):
 
 def team_logo(name,emojis):
     aliases=json.loads((ROOT/'team_aliases.json').read_text(encoding='utf-8'))
-    aliases={compact(re.sub(r'~\d+$','',k)):compact(v) for k,v in aliases.items()}
-    candidates=[e for e in emojis if aliases.get(compact(re.sub(r'~\d+$','',e['name'])),compact(e['name']))==compact(name)]
+    aliases={compact(k):compact(v) for k,v in aliases.items()}
+    # Exact numbered aliases distinguish Charlotte's Hornets~2 from NOH.
+    # Only fall back to the base name for otherwise unknown variants.
+    candidates=[e for e in emojis if aliases.get(str(e['id']),aliases.get(compact(e['name']),
+        aliases.get(compact(re.sub(r'~\d+$','',e['name'])),compact(e['name']))))==compact(name)]
     if not candidates:
         raise ValueError(f'No server emoji matches {name}. Add its team emoji before setup; no generic logo was substituted.')
     candidates.sort(key=lambda e:(compact(e['name'])!=compact(name),len(e['name']),e['id']))
@@ -103,7 +142,8 @@ def read_setup(atd,source,emojis,credentials):
     rows=book.worksheet(source['tab']).get_all_values()
     teams=[dict(**row,logo=team_logo(row['name'],emojis),roster=sheet_source.parse_roster(rows,row['name'])) for row in seeds]
     names=[p['name'].strip().casefold() for t in teams for p in t['roster']]
-    if len(set(names))!=160:
+    shared_ok=atd==115 and all(names.count(n)<=2 for n in names)
+    if len(set(names))!=160 and not shared_ok:
         raise ValueError('A player appears on multiple playoff teams. Correct the sheet before setup.')
     return teams,source
 
@@ -179,6 +219,11 @@ async def _setup(db,guild,actor,text,emojis,credentials,cache,progress,still_cur
                         p['profile']=profiles[p['name']]
                 warnings.extend(message for message in messages if ': loaded ' not in message)
             await progress(f'Imported team {i}/16: {team["name"]}. Preparing player baselines...')
+            adp_impact.attach(team['roster'])
+            modern.attach(team['roster'])
+            spacing.attach(team['roster'])
+            tendencies.attach(team['roster'])
+            physical.attach(team['roster'])
         season,created=await asyncio.to_thread(db.install_setup,guild,atd,teams,source,actor,still_current)
         return season,created,warnings
 
@@ -193,6 +238,11 @@ def live_lineups(series,rows,cache):
             if old:
                 p['profile']=copy.deepcopy(old['profile'])
         fresh=historical.cached(fresh,cache)
+        adp_impact.attach(fresh)
+        modern.attach(fresh)
+        spacing.attach(fresh)
+        tendencies.attach(fresh)
+        physical.attach(fresh)
         rosters.append(fresh)
     return rosters
 

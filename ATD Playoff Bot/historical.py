@@ -13,10 +13,33 @@ import unicodedata
 from contextlib import closing
 
 _lock=threading.Lock()
+_EXACT_BASELINES=json.loads(Path(__file__).with_name('season_baselines.json').read_text(encoding='utf-8'))
 
 
 def normalized(value):
-    return re.sub(r'[^a-z0-9]','',unicodedata.normalize('NFKD',value).encode('ascii','ignore').decode().lower())
+    key=re.sub(r'[^a-z0-9]','',unicodedata.normalize('NFKD',value).encode('ascii','ignore').decode().lower())
+    return {'fatlever':'lafayettelever','ronartest':'mettaworldpeace',
+            'nenehilario':'nene'}.get(key,key)
+
+
+def player_matches(name,index):
+    matches=index.get(normalized(name),[])
+    # NBA's static index gives both father and son the name Patrick Ewing.
+    # ID 121 is the Knicks Hall of Famer; never pick an arbitrary duplicate.
+    if normalized(name)=='patrickewing':
+        return [p for p in matches if p['id']==121]
+    return matches
+
+
+def exact_baseline(player):
+    value=_EXACT_BASELINES.get(normalized(player['name']),{}).get(season(player['year']))
+    if value is None:
+        return None
+    result=dict(value)
+    priority=player.get('profile',{}).get('scoring_priority')
+    if priority in (1,2):
+        result['scoring_priority']=priority
+    return result
 
 
 def season(value):
@@ -40,13 +63,33 @@ def profile(rows,year):
     if len(chosen)!=1:
         raise ValueError('No unique NBA season total found. ABA-only seasons need a manual !simprofile baseline.')
     row=chosen[0]
-    return dict(pts=float(row['PTS']),reb=float(row['REB']),ast=float(row['AST']),
+    result = dict(pts=float(row['PTS']),reb=float(row['REB']),ast=float(row['AST']),
                 three_share=(float(row.get('FG3M') or 0)/float(row['FGM']) if row.get('FGM') else 0),
                 source='NBA PlayerCareerStats PerGame '+season(year))
+    import math
+    for field, key, upper in [('min','MIN',60), ('stl','STL',10), ('blk','BLK',10),
+                              ('fg_pct','FG_PCT',1), ('ft_pct','FT_PCT',1), ('three_pct','FG3_PCT',1),
+                              ('fgm','FGM',60), ('fga','FGA',80), ('tpm','FG3M',40), ('tpa','FG3A',60),
+                              ('ftm','FTM',60), ('fta','FTA',80), ('oreb','OREB',40), ('dreb','DREB',40),
+                              ('pf','PF',10), ('tov','TOV',15)]:
+        if row.get(key) is not None:
+            value = float(row[key])
+            if math.isfinite(value) and 0 <= value <= upper:
+                result[field] = value
+    return result
 
 
 def cached(players,path):
     """Use stored career data for changed years without network calls on game day."""
+    for p in players:
+        source=p['profile']['source']
+        if source=='estimated positional baseline' or source.startswith(('NBA PlayerCareerStats PerGame ','Basketball-Reference ABA Regular Season ')):
+            try:
+                exact=exact_baseline(p)
+                if exact:
+                    p['profile']=exact
+            except ValueError:
+                pass
     if not Path(path).is_file():
         return players
     from nba_api.stats.static import players as static
@@ -57,15 +100,18 @@ def cached(players,path):
         if not con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='careers'").fetchone():
             return players
         for p in players:
-            if p['profile']['source']!='estimated positional baseline':
+            if p['profile']['source']!='estimated positional baseline' and not p['profile']['source'].startswith('NBA PlayerCareerStats PerGame '):
                 continue
-            names=index.get(normalized(p['name']),[])
+            names=player_matches(p['name'],index)
             if len(names)!=1:
                 continue
             row=con.execute('SELECT data FROM careers WHERE player=?',(names[0]['id'],)).fetchone()
             if row:
                 try:
+                    priority=p['profile'].get('scoring_priority')
                     p['profile']=profile(json.loads(row[0]),p['year'])
+                    if priority in (1,2):
+                        p['profile']['scoring_priority']=priority
                 except (ValueError,KeyError,TypeError):
                     pass
     return players
@@ -84,7 +130,15 @@ def sync(players,path):
     with _lock,closing(sqlite3.connect(cache,timeout=30)) as con:
         con.execute('CREATE TABLE IF NOT EXISTS careers(player INTEGER PRIMARY KEY,data TEXT NOT NULL)')
         for p in out:
-            matches=index.get(normalized(p['name']),[])
+            try:
+                exact=exact_baseline(p)
+            except ValueError as exc:
+                messages.append(p['name']+': '+str(exc));continue
+            if exact:
+                p['profile']=exact
+                messages.append(p['name']+': loaded exact ABA season '+season(p['year'])+'.')
+                continue
+            matches=player_matches(p['name'],index)
             if len(matches)!=1:
                 messages.append(p['name']+': no exact NBA player match; baseline unchanged.')
                 continue

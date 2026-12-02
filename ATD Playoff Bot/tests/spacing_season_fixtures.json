@@ -1,0 +1,80 @@
+[
+  {
+    "name": "Karl Anthony Towns",
+    "year": "2025-26",
+    "position": "C",
+    "profile": {
+      "pts": 20.1,
+      "reb": 11.9,
+      "ast": 3.0,
+      "three_share": 0.21739130434782608,
+      "source": "NBA PlayerCareerStats PerGame 2025-26",
+      "min": 31.0,
+      "stl": 0.9,
+      "blk": 0.5,
+      "fg_pct": 0.501,
+      "ft_pct": 0.858,
+      "three_pct": 0.368,
+      "fgm": 6.9,
+      "fga": 13.8,
+      "tpm": 1.5,
+      "tpa": 4.1,
+      "ftm": 4.8,
+      "fta": 5.5,
+      "oreb": 3.1,
+      "dreb": 8.7
+    }
+  },
+  {
+    "name": "Moses Malone",
+    "year": "1982-83",
+    "position": "C",
+    "profile": {
+      "pts": 24.5,
+      "reb": 15.3,
+      "ast": 1.3,
+      "three_share": 0.0,
+      "source": "NBA PlayerCareerStats PerGame 1982-83",
+      "min": 37.5,
+      "stl": 1.1,
+      "blk": 2.0,
+      "fg_pct": 0.501,
+      "ft_pct": 0.761,
+      "three_pct": 0.0,
+      "fgm": 8.4,
+      "fga": 16.7,
+      "tpm": 0.0,
+      "tpa": 0.0,
+      "ftm": 7.7,
+      "fta": 10.1,
+      "oreb": 5.7,
+      "dreb": 9.6
+    }
+  },
+  {
+    "name": "Michael Porter Jr",
+    "year": "2025-26",
+    "position": "SF",
+    "profile": {
+      "pts": 24.2,
+      "reb": 7.1,
+      "ast": 3.0,
+      "three_share": 0.39999999999999997,
+      "source": "NBA PlayerCareerStats PerGame 2025-26",
+      "min": 32.5,
+      "stl": 1.1,
+      "blk": 0.3,
+      "fg_pct": 0.463,
+      "ft_pct": 0.859,
+      "three_pct": 0.363,
+      "fgm": 8.5,
+      "fga": 18.4,
+      "tpm": 3.4,
+      "tpa": 9.3,
+      "ftm": 3.8,
+      "fta": 4.4,
+      "oreb": 1.3,
+      "dreb": 5.7
+    }
+  }
+]
