@@ -6,6 +6,7 @@ import io
 import json
 import logging
 import os
+import gspread
 from pathlib import Path
 
 from votes import Ballot, normalize, parse_rows, resolve_member
@@ -110,15 +111,32 @@ def create_bot():
                 log.exception('Could not notify commissioner channel')
 
     async def process(track, guild):
+        from team_report import timestamp
         rows = await asyncio.to_thread(sheets.read, track['sheet'], track['gid'])
-        store.ingest(track['draft'], parse_rows(rows, name_column))
+        ballots = parse_rows(rows, name_column)
+        store.ingest(track['draft'], ballots)
+        current_keys = {b.key for b in ballots}
+        latest_by_user = {}
+        for ballot in sorted(reversed(ballots), key=lambda b:timestamp(b.timestamp), reverse=True):
+            member = resolve_member(ballot.name, guild.members, store.aliases())
+            if member is not None:
+                latest_by_user.setdefault(member.id, ballot.key)
         for item in store.ready(track['draft']):
             ballot = Ballot(**json.loads(item['payload']))
+            if ballot.key not in current_keys:
+                store.set_status(track['draft'], ballot.key, 'superseded', 'Response removed or edited')
+                continue
             member = resolve_member(ballot.name, guild.members, store.aliases())
             if member is None:
                 if item['status'] != 'unmatched':
                     await notify(f"ATD {track['draft']}: cannot uniquely match {ballot.name!r}. Use !votealias @member <form name>.")
                 store.set_status(track['draft'], ballot.key, 'unmatched', 'No unique member', delay=300)
+                continue
+            if latest_by_user.get(member.id) != ballot.key:
+                store.set_status(track['draft'], ballot.key, 'superseded', str(member.id))
+                continue
+            if store.has_receipt(track['draft'], member.id):
+                store.set_status(track['draft'], ballot.key, 'updated', str(member.id))
                 continue
             png = await asyncio.to_thread(render_tierlist, track['draft'], ballot, track['tiers'])
             if dry_run:
@@ -133,23 +151,28 @@ def create_bot():
             # A crash between send and recording success is ambiguous. Never automatically
             # resend such records; commissioner can inspect the DM and decide what to do.
             store.set_status(track['draft'], ballot.key, 'sending', str(member.id))
+            store.note_receipt(track['draft'], member.id, ballot.key, 'sending')
             try:
                 message = await member.send(
-                    f"Your ATD {track['draft']} tier list — your original voting selections.",
+                    f"Your ATD {track['draft']} tier list. Updates won’t send another automatic copy. DM me `!mytierlist {track['draft']}` whenever you want your latest sheet.",
                     file=discord.File(io.BytesIO(png), filename=f"ATD-{track['draft']}-tierlist.png"),
                     allowed_mentions=discord.AllowedMentions.none())
             except discord.Forbidden:
+                store.clear_receipt_attempt(track['draft'], member.id)
                 store.set_status(track['draft'], ballot.key, 'blocked', str(member.id))
                 await notify(f"ATD {track['draft']}: DMs are blocked for {ballot.name!r}. After they enable DMs, use !voteretry {track['draft']}.")
             except discord.HTTPException as exc:
                 # Server errors/timeouts may occur after Discord accepted the message.
                 status = 'uncertain' if exc.status >= 500 else 'retry'
+                if status == 'retry':
+                    store.clear_receipt_attempt(track['draft'], member.id)
                 store.set_status(track['draft'], ballot.key, status, str(member.id), delay=300)
                 await notify(f"ATD {track['draft']}: delivery {status} for {ballot.name!r} (HTTP {exc.status}).")
             except (OSError, asyncio.TimeoutError):
                 store.set_status(track['draft'], ballot.key, 'uncertain', str(member.id))
                 await notify(f"ATD {track['draft']}: uncertain delivery for {ballot.name!r}; check before resending.")
             else:
+                store.note_receipt(track['draft'], member.id, ballot.key)
                 store.set_status(track['draft'], ballot.key, 'sent', str(member.id), message_id=message.id)
                 log.info('Delivered ATD %s to member %s', track['draft'], member.id)
 
@@ -163,6 +186,13 @@ def create_bot():
             for track in store.tracks():
                 try:
                     await process(track, guild)
+                except gspread.exceptions.APIError as exc:
+                    if getattr(exc, 'code', None) != 429:
+                        log.exception('Polling failed for ATD %s; will try next cycle', track['draft'])
+                        continue
+                    # Shared Google read quota is used up; skip the rest of this cycle.
+                    log.warning('Google Sheets read quota reached; polling resumes next cycle')
+                    break
                 except Exception:
                     log.exception('Polling failed for ATD %s; will try next cycle', track['draft'])
 
@@ -285,33 +315,45 @@ def create_bot():
                 store.db.execute('UPDATE tracks SET active=1 WHERE draft=?', (draft,))
         await ctx.send(f'ATD {draft} resumed; unseen submissions will be processed.')
 
-    @bot.command()
-    async def mytierlist(ctx, draft: str):
+    @bot.command(aliases=['myvotes', 'votesheet'])
+    async def mytierlist(ctx, draft: str = ''):
         if ctx.guild and ctx.guild.id != guild_id:
             return
         guild = bot.get_guild(guild_id)
         if guild is None or not any(m.id == ctx.author.id for m in guild.members):
             await ctx.send('You must be a member of the ATD server to retrieve a tier list.')
             return
-        ballot = None
-        for row in store.receipt_candidates(draft):
-            candidate = Ballot(**json.loads(row['payload']))
-            if candidate.error:
-                continue
-            if row['status'] == 'sent':
-                belongs_to_user = row['detail'] == str(ctx.author.id)
-            else:
-                member = resolve_member(candidate.name, guild.members, store.aliases())
-                belongs_to_user = member is not None and member.id == ctx.author.id
-            if belongs_to_user:
-                ballot = candidate
-                break
-        if ballot is None:
-            await ctx.send('No saved vote uniquely matches your account in that draft. Ask a commissioner to map your form name with !votealias.')
+        if not draft:
+            draft = max((t['draft'] for t in store.tracks() if t['draft'].isdigit()),key=int,default='')
+        track = store.db.execute('SELECT * FROM tracks WHERE draft=?',(draft,)).fetchone()
+        if track is None:
+            await ctx.send('Choose a registered ATD. Example: `!mytierlist 114`.')
             return
-        png = await asyncio.to_thread(render_tierlist, draft, ballot, store.tier_count(draft))
-        await ctx.send(file=discord.File(io.BytesIO(png), filename=f'ATD-{draft}-tierlist.png'),
-                       allowed_mentions=discord.AllowedMentions.none())
+        from team_report import timestamp
+        async with lock:
+            try:
+                rows = await asyncio.to_thread(sheets.read, track['sheet'], track['gid'])
+                ballots = parse_rows(rows, name_column)
+            except Exception:
+                log.exception('Could not read latest receipt for ATD %s', draft)
+                await ctx.send('I could not read your latest vote sheet. Try again shortly; no older copy was sent.')
+                return
+            ballot = None
+            for candidate in sorted(reversed(ballots),key=lambda b:timestamp(b.timestamp),reverse=True):
+                member = resolve_member(candidate.name, guild.members, store.aliases())
+                if member is not None and member.id == ctx.author.id:
+                    ballot = candidate
+                    break
+            if ballot is None:
+                await ctx.send('No saved vote uniquely matches your account in that draft. Ask a commissioner to map your form name with !votealias.')
+                return
+            if ballot.error:
+                await ctx.send('Your latest submission has missing or invalid tiers. Finish correcting it, then request your sheet again.')
+                return
+            png = await asyncio.to_thread(render_tierlist, draft, ballot, store.tier_count(draft))
+            await ctx.send(f'Your latest ATD {draft} vote sheet.',file=discord.File(io.BytesIO(png), filename=f'ATD-{draft}-tierlist.png'),
+                           allowed_mentions=discord.AllowedMentions.none())
+            store.note_receipt(draft, ctx.author.id, ballot.key)
 
     @bot.command()
     async def tierlist(ctx, *, query: str = ''):
@@ -408,14 +450,13 @@ def create_bot():
             return
         try:
             async with lock:
-                rows = await asyncio.to_thread(sheets.read, track['sheet'], track['gid'])
-            results = standings(rows, allow_negative_wins=store.penalty_link(draft) is not None)
+                rows, results, result_sheet, result_gid = await read_reveal_data(track, draft)
         except ValueError as exc:
             await ctx.send(str(exc), allowed_mentions=discord.AllowedMentions.none())
             return
         for row in results:
             row['gm_ids'] = gm_ids(row, ctx.guild.members, store.gm_aliases(), store.reveal_mapping(draft, row['team']))
-        store.save_reveal_results(draft, results, track['sheet'], track['gid'], replace=True)
+        store.save_reveal_results(draft, results, result_sheet, result_gid, replace=True)
         mapped = sum(bool(r['gm_ids']) for r in results)
         await ctx.send(f'Saved ATD {draft}: {len(results)} teams; {mapped} with verified Discord GM mappings. '
                        'Unmatched GM cells are retained but excluded from personal comparisons. Use `!revealgm` to map them. No reveals were posted.')
@@ -451,9 +492,48 @@ def create_bot():
 
     active_reveal_channels = set()
 
+    async def read_reveal_data(track, draft):
+        from reveal import standings, paired_standings
+        sources = store.reveal_sources(draft)
+        if sources:
+            original_rows = await asyncio.to_thread(sheets.read, sources['original_sheet'], sources['original_gid'])
+            final_rows = await asyncio.to_thread(sheets.read, sources['final_sheet'], sources['final_gid'])
+            return (original_rows, paired_standings(original_rows, final_rows),
+                    sources['final_sheet'], sources['final_gid'])
+        rows = await asyncio.to_thread(sheets.read, track['sheet'], track['gid'])
+        return rows, standings(rows, allow_negative_wins=store.penalty_link(draft) is not None), track['sheet'], track['gid']
+
+    @bot.command()
+    @commissioner()
+    async def revealsources(ctx, draft: str = '', original_url: str = '', final_url: str = ''):
+        if ctx.channel.id != 1533242104304631969 or ctx.channel.permissions_for(ctx.guild.default_role).view_channel:
+            await ctx.send('Use the private admin channel to configure original and final standings.')
+            return
+        if not draft.isdigit() or not store.db.execute('SELECT 1 FROM tracks WHERE draft=?', (draft,)).fetchone():
+            await ctx.send('Use `!revealsources <registered ATD> <original tab URL> <final tab URL>`.')
+            return
+        try:
+            original_sheet, original_gid = sheet_reference(original_url)
+            final_sheet, final_gid = sheet_reference(final_url)
+            if original_gid is None or final_gid is None or (original_sheet, original_gid) == (final_sheet, final_gid):
+                raise ValueError('Choose two different tabs, with gid in each URL.')
+            from reveal import paired_standings
+            async with lock:
+                before = await asyncio.to_thread(sheets.read, original_sheet, original_gid)
+                after = await asyncio.to_thread(sheets.read, final_sheet, final_gid)
+            results = paired_standings(before, after)
+        except ValueError as exc:
+            await ctx.send(str(exc), allowed_mentions=discord.AllowedMentions.none())
+            return
+        except Exception:
+            log.exception('Could not verify reveal sources')
+            await ctx.send('Could not read both standings tabs. No configuration was changed.')
+            return
+        store.set_reveal_sources(draft, original_sheet, original_gid, final_sheet, final_gid)
+        await ctx.send(f'ATD {draft}: linked {len(results)} teams. Final tab supplies records/seeds; original tab supplies original records, GM mappings, deduction annotations and voter selections. No reveals posted.')
+
     async def start_reveal(ctx, query, all_seeds=False):
-        from reveal import standings, record_text, gm_ids, comparison, ordinal
-        from nba_comparison import comparisons_for_standings
+        from reveal import standings, record_text, gm_ids, gm_parts, ordinal
         from team_report import report_from_rows, team_emoji_candidates
         from report_image import render_team_report, nba_logo
         parts = query.split()
@@ -469,15 +549,16 @@ def create_bot():
             return
         try:
             async with lock:
-                rows = await asyncio.to_thread(sheets.read, track['sheet'], track['gid'])
-            results = standings(rows, allow_negative_wins=store.penalty_link(draft) is not None)
-            historical_notes = comparisons_for_standings(results)
+                rows, results, result_sheet, result_gid = await read_reveal_data(track, draft)
             if not all_seeds and not 1 <= seed <= len(results):
                 await ctx.send(f'ATD {draft} has {len(results)} teams. Choose a seed from 1 to {len(results)}.')
                 return
-            pending = []
+            pending, display_gms = [], {}
             for result in (list(reversed(results)) if all_seeds else [results[seed-1]]):
                 result['gm_ids'] = gm_ids(result, ctx.guild.members, store.gm_aliases(), store.reveal_mapping(draft, result['team']))
+                # Saved gm_ids stay strict, but the post still pings every co-GM that resolves.
+                display_gms[result['seed']] = ([(None, uid) for uid in result['gm_ids']] if result['gm_ids']
+                                               else gm_parts(result, ctx.guild.members, store.gm_aliases()))
                 report = report_from_rows(rows, result['team'], track['tiers'], ctx.guild.members, store.aliases(), name_column)
                 pending.append((result, report))
         except ValueError as exc:
@@ -499,21 +580,22 @@ def create_bot():
                 break
             if logo is None:
                 logo = await asyncio.to_thread(nba_logo, result['team'])
-            text = f"**ATD {draft} · {ordinal(seed)} Seed**\n{seed}. {emoji_text} **{record_text(result)}**"
+            text = f"{seed}. {emoji_text} **{record_text(result)}**"
             if show_gm:
-                text += ' · ' + (' / '.join(f'<@{uid}>' for uid in result['gm_ids']) or discord.utils.escape_markdown(result['gm'] or 'GM not listed'))
-                for uid in result['gm_ids']:
-                    previous = store.previous_reveal(draft, uid)
-                    text += '\n' + (comparison(result, previous, uid) if previous else f'<@{uid}>: no unambiguous earlier saved ATD result available for comparison.')
-            if penalty_notes:
-                text += '\n\n' + '\n'.join(penalty_notes)
-            text += '\n\n' + historical_notes[seed]
+                parts = display_gms.get(seed, [])
+                ping_ids = list(dict.fromkeys(uid for _, uid in parts if uid))
+                names = (' / '.join(f'<@{uid}>' if uid else discord.utils.escape_markdown(name) for name, uid in parts)
+                         if ping_ids else discord.utils.escape_markdown(result['gm'] or 'GM not listed'))
+                text += ' \u00b7 **' + names + '**'
+            deduction_note=store.reveal_deduction_note(draft,result['team'])
+            if deduction_note:
+                text += '\n' + deduction_note
             png = await asyncio.to_thread(render_team_report, draft, report, logo, anonymous=not show_gm)
             await ctx.send(text, file=discord.File(io.BytesIO(png), filename=f'ATD-{draft}-seed-{seed}-votes.png'),
                            allowed_mentions=discord.AllowedMentions(everyone=False, roles=False,
-                               users=[discord.Object(id=uid) for uid in result['gm_ids']] if show_gm else False,
+                               users=[discord.Object(id=uid) for uid in ping_ids] if show_gm else False,
                                replied_user=False))
-            store.save_reveal_results(draft, [result], track['sheet'], track['gid'])
+            store.save_reveal_results(draft, [result], result_sheet, result_gid)
         notice_ready = asyncio.Event()
         notice = None
 
@@ -547,9 +629,11 @@ def create_bot():
                 try:
                     await interaction.response.edit_message(content='Posting your reveals from last seed to first…' if all_seeds else 'Posting your reveal…', view=self)
                     self.stop()
-                    penalty_notes = {}
+                    from reveal import original_record_lines
+                    penalty_notes = {row['seed']: original_record_lines(row, draft)
+                                     for row, _ in pending if row.get('record_source') == 'paired_standings'}
                     linked = store.penalty_link(draft)
-                    if linked is not None:
+                    if linked is not None and not store.reveal_sources(draft):
                         from penalties import fetch_ledger, comparison_lines, carryover_details
                         ledger = await fetch_ledger(linked, ctx.guild.id)
                         penalty_notes = {row['seed']: comparison_lines(row, ledger, draft=draft) for row, _ in pending}
@@ -604,8 +688,8 @@ def create_bot():
 
     @bot.command()
     async def votehelp(ctx):
-        await ctx.send('Vote using the announcement Google Form. Your tier list arrives by DM.\n'
-                       '`!mytierlist <draft>` — show your saved list here, including votes from before registration.\n'
+        await ctx.send('Vote using the announcement Google Form. One automatic tier-list DM per voter per ATD; edits and revotes stay quiet.\n'
+                       '`!mytierlist [ATD]` or `!myvotes [ATD]` — request your latest sheet here. Omit ATD for the current draft. Works in DMs, including historical voters.\n'
                        '`!tierlist [draft] <team emoji or name>` — all voters\' tiers and standouts. Defaults to the latest active draft; test with `!tierlist 112 :celtics:`.\n'
                        'Commissioners: `!votetrack <draft> <response-sheet-url> [tiers]`, '
                        '`!reveal [ATD] <seed>` (private GM choice), `!revealsync <ATD>`, `!revealgm <ATD> <team> @GM [@coGM]`, '

@@ -81,8 +81,12 @@ def render_team_report(draft, report, logo_bytes=None, anonymous=False):
             return f"{name}({vote['calculated_value'] if vote['calculated_value'] is not None else '—'})"
         return name
 
-    def draw_voter_text(xy, text, size=23):
+    def draw_voter_text(xy, text, size=23, standout=False):
         d.text(xy, text, font=font(size), fill=ink)
+        if standout:
+            for match in re.finditer(r'\(-?\d+(?:\.\d+)?\)', text):
+                x = xy[0]+measure.textlength(text[:match.start()], font=font(size))
+                d.text((x, xy[1]), match.group(), font=font(size), fill='#FFD166')
         if anonymous:
             # Blur a neutral placeholder, never recoverable real names.
             for match in re.finditer('Hidden voter', text):
@@ -106,7 +110,9 @@ def render_team_report(draft, report, logo_bytes=None, anonymous=False):
         height = 68+sum(max(38, 29*len(lines)+10) for _, lines in entries)+16
         groups.append((tier, entries, max(118, height)))
     standouts = [v for v in report['votes'] if v['standout']]
-    standout_lines = wrap('  /  '.join(f"{'Hidden voter' if anonymous else v['name']} · Tier {v['tier']}" for v in standouts) or 'No unusually high or low votes in this report.', width-2*margin-48)
+    standout_lines = wrap('  /  '.join(voter_label(v) for v in standouts) or
+        ('Not enough calculated values to assess standouts (minimum 5).' if report.get('value_count', 0) < 5
+         else 'No unusually high or low calculated values in this report.'), width-2*margin-48)
     callout_height = 74+29*len(standout_lines)
     top = 428+callout_height
     body_height = sum(max(g[2] for g in groups[i:i+2])+gap for i in range(0, len(groups), 2))
@@ -140,9 +146,9 @@ def render_team_report(draft, report, logo_bytes=None, anonymous=False):
         d.text((x+14, 353), f'T{i+1}', font=font(15, True), fill=muted)
         d.text((x+14, 374), str(n), font=font(21, True), fill=ink)
     d.rounded_rectangle((margin, 424, width-margin, 424+callout_height), radius=18, fill=blend('#192231', primary, .3), outline=accent, width=2)
-    d.text((margin+24, 438), f'STANDOUT VOTES  ·  {len(standouts)}', font=font(18, True), fill=ink)
+    d.text((margin+24, 438), f'STANDOUT VALUES  ·  {len(standouts)}', font=font(18, True), fill=ink)
     for i, line in enumerate(standout_lines):
-        draw_voter_text((margin+24, 475+i*29), line)
+        draw_voter_text((margin+24, 475+i*29), line, standout=True)
     y = top+24
     for pair_start in range(0, len(groups), 2):
         pair = groups[pair_start:pair_start+2]
@@ -164,11 +170,11 @@ def render_team_report(draft, report, logo_bytes=None, anonymous=False):
                 else:
                     d.text((x+24, vy), '·', font=font(23), fill=muted)
                 for li, line in enumerate(lines):
-                    draw_voter_text((x+58, vy+li*29), line)
+                    draw_voter_text((x+58, vy+li*29), line, standout=voter['standout'])
                 vy += row_h
         y += row_height+gap
     d.text((margin, y+6), 'Tier 1 = best  ·  Latest valid selection per voter  ·  Highlighted rows = standouts', font=font(19), fill=muted)
-    d.text((margin, y+37), 'Standout: beyond Q1–Q3 by more than max(2 tiers, 1.5 × IQR); minimum 5 voters.', font=font(18), fill=muted)
+    d.text((margin, y+37), 'Standouts use bracket values: distance from median > max(5, 2.5 × MAD). Minimum 5 values; missing excluded.', font=font(18), fill=muted)
     d.text((margin, y+65), 'Source: current Google Form response sheet  /  Deleted responses excluded', font=font(17), fill=muted)
     if has_values:
         d.text((margin, y+93), 'Name(value) = second-table calculated value  /  — = value unavailable', font=font(17), fill=muted)

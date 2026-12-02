@@ -80,11 +80,94 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
         await self.poll()
         self.person.send.assert_awaited_once()
 
-    async def prepare_reveal(self):
+    async def test_edits_and_revotes_do_not_send_more_automatic_copies(self):
+        await self.poll()
+        original=rows(timestamp='10/12/2026 13:00:00')
+        edited=rows(timestamp='10/12/2026 14:00:00')
+        edited[1][2]='Tier 2'
+        self.read_mock.return_value=original+[edited[1]]
+        await self.poll()
+        await self.poll()
+        self.person.send.assert_awaited_once()
+        self.assertEqual(self.bot.vote_store.receipt_candidates('112')[0]['status'],'updated')
+
+    async def test_first_receipt_uses_latest_live_submission_in_a_burst(self):
+        latest=rows(timestamp='10/12/2026 14:00:00')
+        latest[1][2]='Tier 3'
+        self.read_mock.return_value=rows(timestamp='10/12/2026 13:00:00')+[latest[1]]
+        from render import render_tierlist
+        with patch('bot.render_tierlist',wraps=render_tierlist) as renderer:
+            await self.poll()
+        self.assertEqual(renderer.call_args.args[1].teams[0][1],3)
+        self.person.send.assert_awaited_once()
+
+    async def test_requested_copy_reads_latest_live_edit_without_waiting_for_poll(self):
+        await self.poll()
+        edited=rows(timestamp='10/12/2026 15:00:00')
+        edited[1][2]='Tier 4'
+        self.read_mock.return_value=edited
+        ctx=SimpleNamespace(guild=None,author=self.person,send=AsyncMock())
+        from render import render_tierlist
+        with patch('bot.render_tierlist',wraps=render_tierlist) as renderer:
+            await self.bot.get_command('myvotes').callback(ctx)
+        self.assertEqual(renderer.call_args.args[1].teams[0][1],4)
+        ctx.send.assert_awaited_once()
+        self.assertIn('latest ATD 112',ctx.send.call_args.args[0])
+        await self.poll()
+        self.person.send.assert_awaited_once()
+
+    async def test_request_before_poll_prevents_an_extra_automatic_copy(self):
+        ctx=SimpleNamespace(guild=None,author=self.person,send=AsyncMock())
+        await self.bot.get_command('mytierlist').callback(ctx,'112')
+        await self.poll()
+        ctx.send.assert_awaited_once()
+        self.person.send.assert_not_awaited()
+
+    async def test_request_does_not_return_deleted_cached_or_invalid_latest_votes(self):
+        await self.poll()
+        ctx=SimpleNamespace(guild=None,author=self.person,send=AsyncMock())
+        self.read_mock.return_value=rows()[:1]
+        await self.bot.get_command('mytierlist').callback(ctx,'112')
+        self.assertNotIn('file',ctx.send.call_args.kwargs)
+        self.assertIn('No saved vote',ctx.send.call_args.args[0])
+        self.read_mock.return_value=rows()
+        self.read_mock.return_value[1][2]=''
+        await self.bot.get_command('mytierlist').callback(ctx,'112')
+        self.assertIn('missing or invalid',ctx.send.call_args.args[0])
+
+    async def test_receipt_guard_survives_store_reopen(self):
+        await self.poll()
+        from storage import Store
+        self.bot.vote_store.db.close()
+        reopened=Store(Path(self.temp.name)/'voting.db')
+        try:self.assertTrue(reopened.has_receipt('112',456))
+        finally:reopened.db.close()
+        # Tear down still owns the original connection; SQLite close is idempotent.
+
+    async def test_existing_deliveries_are_migrated_without_another_copy(self):
+        await self.poll()
+        with self.bot.vote_store.db:
+            self.bot.vote_store.db.execute('DROP TABLE receipt_recipients')
+        self.bot.vote_store.db.close()
+        from storage import Store
+        reopened=Store(Path(self.temp.name)/'voting.db')
+        try:self.assertTrue(reopened.has_receipt('112',456))
+        finally:reopened.db.close()
+
+    async def test_one_automatic_copy_is_per_draft_not_lifetime(self):
+        await self.poll()
+        await self.bot.get_command('votetrack').callback(self.ctx,'113','https://docs.google.com/spreadsheets/d/test/edit#gid=10',12)
+        self.read_mock.return_value=rows(timestamp='10/12/2026 14:00:00')
+        await self.poll()
+        self.assertEqual(self.person.send.await_count,2)
+        self.assertTrue(self.bot.vote_store.has_receipt('112',456))
+        self.assertTrue(self.bot.vote_store.has_receipt('113',456))
+
+    async def prepare_reveal(self, gm='Soapz'):
         ballot_rows = rows()
         ballot_rows[0][2] = '[Los Angeles Lakers]'
         self.read_mock.return_value = ballot_rows+[[], ['Team', 'Wins', 'Losses', 'GM'],
-            ['Los Angeles Lakers', '50', '32', 'Soapz']]
+            ['Los Angeles Lakers', '50', '32', gm]]
         ctx = SimpleNamespace(guild=self.guild, author=self.person, channel=SimpleNamespace(id=789), send=AsyncMock())
         await self.bot.get_command('reveal').callback(ctx, query='112 1')
         return ctx, self.person.send.call_args.kwargs['view']
@@ -100,8 +183,7 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('50-32', text)
         self.assertNotIn('Soapz', text)
         self.assertNotIn('<@456>', text)
-        self.assertIn('1st Seed', text)
-        self.assertIn('50-32 and the 1st seed: a 50-win team', text)
+        self.assertEqual(text, '1. Los Angeles Lakers **50-32**')
         self.assertEqual(ctx.send.call_args.kwargs['allowed_mentions'].users, False)
         self.assertIn('file', ctx.send.call_args.kwargs)
         self.assertEqual(self.bot.vote_store.db.execute('SELECT COUNT(*) FROM reveal_results').fetchone()[0], 1)
@@ -109,16 +191,50 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
         await view.children[0].callback(interaction)
         self.assertEqual(ctx.send.await_count, calls)
 
-    async def test_reveal_with_gm_includes_previous_record_comparison(self):
+    async def test_reveal_with_gm_omits_previous_record_comparison(self):
         self.bot.vote_store.save_reveal_results('111', [dict(team='Los Angeles Lakers', wins='20', losses='62', gm_ids=[456])], 'test', 10)
         ctx, view = await self.prepare_reveal()
         interaction = SimpleNamespace(user=self.person, response=SimpleNamespace(edit_message=AsyncMock()), edit_original_response=AsyncMock())
         await view.children[0].callback(interaction)
         self.assertIn('<@456>', ctx.send.call_args.args[0])
-        self.assertIn('50-32 and the 1st seed: a 50-win team', ctx.send.call_args.args[0])
-        self.assertIn('improved by 30 wins compared with ATD 111', ctx.send.call_args.args[0])
+        self.assertEqual(ctx.send.call_args.args[0], '1. Los Angeles Lakers **50-32** \u00b7 **<@456>**')
         self.assertEqual([u.id for u in ctx.send.call_args.kwargs['allowed_mentions'].users], [456])
         self.assertNotIn('verified Discord mapping', ctx.send.call_args.args[0])
+
+    async def test_reveal_still_pings_co_gms_that_resolve(self):
+        ctx, view = await self.prepare_reveal('Soapz/Nobody Here')
+        interaction = SimpleNamespace(user=self.person, response=SimpleNamespace(edit_message=AsyncMock()), edit_original_response=AsyncMock())
+        await view.children[0].callback(interaction)
+        self.assertEqual(ctx.send.call_args.args[0], '1. Los Angeles Lakers **50-32** · **<@456> / Nobody Here**')
+        self.assertEqual([u.id for u in ctx.send.call_args.kwargs['allowed_mentions'].users], [456])
+        # The saved identity stays strict: a partly unknown co-GM cell is not credited.
+        self.assertIsNone(self.bot.vote_store.previous_reveal('113', 456))
+
+    async def test_reveal_uses_final_table_but_original_votes_and_owners_without_ledger_math(self):
+        before = rows()
+        before[0][2] = '[Los Angeles Lakers]'
+        before += [[], ['Team', 'Wins', 'Losses', 'GM'], ['Los Angeles Lakers', '50', '32', 'Soapz(10)']]
+        after = [['Team', 'Wins', 'Losses', 'GM'], ['Los Angeles Lakers', '45', '37', 'WRONG OWNER']]
+        self.bot.vote_store.set_reveal_sources('112', 'test', 10, 'test', 20)
+        self.bot.vote_store.set_penalty_link('112', 30)
+        self.read_mock.side_effect = lambda book, gid: before if gid == 10 else after
+        ctx = SimpleNamespace(guild=self.guild, author=self.person, channel=SimpleNamespace(id=789), send=AsyncMock())
+        with patch('team_report.report_from_rows', wraps=__import__('team_report').report_from_rows) as report, \
+             patch('penalties.fetch_ledger', new_callable=AsyncMock) as ledger:
+            await self.bot.get_command('reveal').callback(ctx, query='112 1')
+            self.assertEqual(report.call_args.args[0], before)
+            view = self.person.send.call_args.kwargs['view']
+            interaction = SimpleNamespace(user=self.person, response=SimpleNamespace(edit_message=AsyncMock()), edit_original_response=AsyncMock())
+            await view.children[0].callback(interaction)
+        ledger.assert_not_awaited()
+        text = ctx.send.call_args.args[0]
+        self.assertEqual(text, '1. Los Angeles Lakers **45-37** \u00b7 **<@456>**')
+        self.assertIn('<@456>', text)
+        self.assertNotIn('WRONG OWNER', text)
+        saved = self.bot.vote_store.previous_reveal('113', 456)
+        self.assertEqual(saved['wins'], '45')
+        self.assertEqual(saved['gid'], 20)
+        self.assertEqual(saved['original']['wins'], '50')
 
     async def test_reveal_invalid_seed_does_not_dm_or_write(self):
         from test_reveal import rows as standing_rows
@@ -188,6 +304,26 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(renderer.call_count, 2)
         self.assertTrue(all(c.kwargs['anonymous'] for c in renderer.call_args_list))
         self.assertTrue(all('<@456>' not in c.args[0] for c in ctx.send.call_args_list if 'file' in c.kwargs))
+
+    async def test_115_deduction_notes_show_with_or_without_gms_without_changing_records(self):
+        store=self.bot.vote_store;store.register('115','test',10,12,[])
+        store.set_reveal_deduction_note('115','Orlando Magic',16)
+        store.set_reveal_deduction_note('115','Chicago Bulls',5)
+        ballot=rows();ballot[0][2]='[Orlando Magic]';ballot[0][3]='[Chicago Bulls]'
+        self.read_mock.return_value=ballot+[[],['Team','Wins','Losses','GM'],
+            ['Orlando Magic','34','48','Soapz'],['Chicago Bulls','45','37','Soapz']]
+        for choice in [0,1]:
+            ctx=SimpleNamespace(guild=self.guild,author=self.person,channel=SimpleNamespace(id=789),send=AsyncMock())
+            await self.bot.get_command('revealall').callback(ctx,'115')
+            view=self.person.send.call_args.kwargs['view']
+            interaction=SimpleNamespace(response=SimpleNamespace(edit_message=AsyncMock()),edit_original_response=AsyncMock())
+            with patch('bot.asyncio.sleep',new_callable=AsyncMock):
+                await view.children[choice].callback(interaction)
+            posts=[c.args[0] for c in ctx.send.call_args_list if 'file' in c.kwargs]
+            self.assertEqual(len(posts),2)
+            self.assertIn('**34-48**',posts[0]);self.assertIn('Win deduction: **−16 wins**.',posts[0])
+            self.assertIn('**45-37**',posts[1]);self.assertIn('Win deduction: **−5 wins**.',posts[1])
+            self.assertEqual('<@456>' in posts[0],choice==0)
 
     async def test_revealall_stops_on_failed_send_without_posting_higher_seeds(self):
         ctx, view = await self.prepare_revealall()

@@ -53,6 +53,8 @@ async def fetch_ledger(theme_draft_id, guild_id):
 
 def carryover_details(result, draft):
     raw = max(Decimal(0), -Decimal(result['wins']))
+    if result.get('record_source') == 'paired_standings' and Decimal(result['wins']) <= 0:
+        raw = max(raw, Decimal(result['win_deduction']) - Decimal(result['original']['wins']))
     amount = int(raw.quantize(Decimal('1'), rounding=ROUND_HALF_UP))
     if not amount:
         return {}

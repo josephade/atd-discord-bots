@@ -2,6 +2,7 @@
 import json
 import re
 import statistics
+import math
 from datetime import datetime
 from pathlib import Path
 from dataclasses import asdict
@@ -71,10 +72,21 @@ def report_from_rows(rows, query, tier_count=10, members=(), aliases=None, name_
     """Only current response rows participate; never merge the delivery archive."""
     ballots = parse_rows(rows, name_column)
     calculated = calculated_rows(rows, name_column)
+    def identity(name):
+        uid = (aliases or {}).get(normalize(name))
+        if uid is None:
+            member = resolve_member(name, members, aliases or {})
+            uid = member.id if member else None
+        return ('member', int(uid)) if uid is not None else ('name', normalize(name))
+    by_identity = {}
+    for name, entries in calculated.items():
+        by_identity.setdefault(identity(name), []).extend(entries)
     records = []
     for ballot in reversed(ballots):
         payload = asdict(ballot)
         candidates = calculated.get(normalize(ballot.name), [])
+        if not candidates:
+            candidates = by_identity.get(identity(ballot.name), [])
         # Copied formula-table timestamps can predate edits to the live ballot.
         # A unique exact name is safe; duplicate names require a timestamp match.
         if len(candidates) > 1:
@@ -143,12 +155,29 @@ def team_report(records, query, tier_count=10, members=(), aliases=None):
     values = [v['tier'] for v in votes]
     median = statistics.median(values)
     q1, _, q3 = statistics.quantiles(values, n=4, method='inclusive') if len(values) >= 4 else (min(values), median, max(values))
-    # A two-tier minimum fence prevents ties/tiny spreads flagging adjacent tiers.
-    fence = max(2, 1.5 * (q3 - q1))
+    # Standouts compare the second-table values, never the original tiers.
+    # Median absolute deviation resists a handful of extreme votes and a
+    # five-point minimum prevents tiny differences being called standouts.
+    calculated = []
     for vote in votes:
-        vote['standout'] = len(values) >= 5 and (vote['tier'] < q1 - fence or vote['tier'] > q3 + fence)
+        try:
+            number = float(vote.get('calculated_value'))
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if math.isfinite(number):
+            calculated.append((vote, number))
+    center = statistics.median([n for _, n in calculated]) if calculated else None
+    mad = statistics.median([abs(n-center) for _, n in calculated]) if calculated else None
+    fence = max(5, 2.5 * mad) if mad is not None else None
+    for vote in votes:
+        vote['standout'] = False
+    if len(calculated) >= 5:
+        for vote, number in calculated:
+            vote['standout'] = abs(number-center) > fence
     return dict(team=team, votes=sorted(votes, key=lambda v: (v['tier'], normalize(v['name']))),
                 average=statistics.mean(values), median=median, q1=q1, q3=q3,
+                standout_basis='calculated_value', value_median=center, value_mad=mad,
+                value_threshold=fence, value_count=len(calculated),
                 counts=[values.count(t) for t in range(1, tier_count + 1)], tiers=tier_count)
 
 

@@ -26,8 +26,16 @@ def sheet_reference(url):
 class Sheets:
     def __init__(self):
         self.client = None
+        # Opening a spreadsheet costs a metadata read; every ATD bot shares one
+        # service account's per-minute read quota, so keep opened tabs.
+        self.tabs = {}
 
     def _worksheet(self, sheet, gid):
+        if (sheet, gid) not in self.tabs:
+            self.tabs[(sheet, gid)] = self._open(sheet, gid)
+        return self.tabs[(sheet, gid)]
+
+    def _open(self, sheet, gid):
         if self.client is None:
             scopes = ['https://www.googleapis.com/auth/spreadsheets.readonly']
             raw = os.getenv('GOOGLE_SERVICE_ACCOUNT_JSON')
@@ -44,4 +52,9 @@ class Sheets:
         return self._worksheet(sheet, None).id
 
     def read(self, sheet, gid):
-        return self._worksheet(sheet, gid).get_all_values()
+        try:
+            return self._worksheet(sheet, gid).get_all_values()
+        except Exception:
+            # A renamed or deleted tab invalidates the cached handle; reopen next time.
+            self.tabs.pop((sheet, gid), None)
+            raise

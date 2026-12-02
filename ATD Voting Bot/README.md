@@ -123,16 +123,25 @@ disabled. Existing draft registrations are left untouched. Voters can then use
 - `!votepause <draft>` / `!voteresume <draft>`: stop/resume watching a draft.
 - `!votealias @member <form name>`: save an explicit recipient mapping.
 - `!voteretry <draft>`: retry blocked, unmatched, or retryable deliveries.
-- `!mytierlist <draft>`: show your most recently saved matching ballot in the
-  channel or DM where you run the command, including
-  historical votes from before registration. Exact names/aliases must match your
-  own account. Explicit requests show the image even when automatic delivery is
-  in dry run. Historical records remain historical and are not automatically queued.
+- `!mytierlist [draft]` (aliases `!myvotes`, `!votesheet`): read the live response
+  tab and return your latest matching submission where you run the command,
+  including in DMs and for historical voters. Omit the draft for the latest active
+  ATD. Exact names/aliases must match your own account. Deleted cached ballots
+  are not returned; an incomplete newest ballot needs correcting first. If the
+  sheet cannot be read, no stale copy is substituted. Explicit requests work in
+  dry run too; historical records remain historical, without mass delivery.
+
+Only one automatic receipt is sent per Discord user per ATD. Subsequent form
+edits/revotes are recorded as `updated` without another DM. If several submissions
+arrive between polls, only the latest current submission is eligible. A successful
+manual request also prevents a later automatic duplicate. Receipt guards survive
+restarts and backfill existing deliveries; uncertain sends stay protected from
+automatic repeats. Voters can explicitly request another current copy anytime.
 
 Commissioner commands require server Administrator or the `LeComissioner` role
 in the configured server. A missing or invalid team rating prevents automatic
 delivery; its record is marked `invalid`. Correcting a submitted ballot creates
-a new revision and image. Exact repeated submissions with identical timestamps,
+a new saved revision, without another automatic receipt. Exact repeated submissions with identical timestamps,
 names, and tiers are deduplicated. Different timestamps are separate submissions.
 Keep the original response table first. A repeated Timestamp header marks the
 start of a copied/formula table; everything after it is excluded from ballots
@@ -141,8 +150,11 @@ beside each voter, for example `Soapz(6.5)`. Values match the original form name
 and team header, so reordered rows/columns and older copied timestamps work.
 Duplicate names require an unambiguous timestamp match. Blank, invalid, or
 unmatched values show as `(—)` rather than zero. Only voters retained in the
-current original response table appear; tiers, averages, and standout detection
-still use their original tier selections. Do not rearrange the original responses
+current original response table appear; tiers and averages still use original
+tier selections. Standouts use the second-table calculated bracket values only:
+at least five available numbers, with distance from the median greater than
+max(5, 2.5 times the median absolute deviation). Missing values are excluded;
+both unusually high and low values can be highlighted. Do not rearrange the original responses
 into ranking tables.
 
 SQLite stores tracked drafts, ballots, aliases, and delivery status under
@@ -211,6 +223,20 @@ The lock is released automatically when the process exits.
 Messages interrupted during sending or with ambiguous server errors are marked
 `uncertain` and are not resent automatically; inspect delivery before intervening.
 Discord and SQLite cannot guarantee exactly-once delivery across a crash.
+
+For a draft with separate original and rebalanced standings, configure
+`!revealsources <ATD> <original tab URL> <final tab URL>` in the private admin
+channel. Both URLs must include their tab gid. Tables must contain the same
+teams and a single `Team | Wins | Losses | GM` header. Records and seeds come
+from the final tab; original records, original seeds, voter selections and GM
+labels come from the original tab. Teams are joined by name, never row order.
+A trailing numeric annotation such as `TR(25)` means a 25-win deduction and is
+removed before GM matching. These sheet annotations take precedence over the
+Theme ledger for this mode; no extra deductions are applied. Reveals show the
+actual original record rather than adding deductions back to rebalanced wins.
+At zero wins, deductions exceeding the original wins carry to the next ATD
+using the existing whole-win rounding. Original data is retained with saved
+results. Existing drafts without this configuration keep their previous flow.
 
 The tier count is configurable (10 by default); higher selected tiers are always
 included. Images adapt to 24, 30, or more team columns and keep ties together.

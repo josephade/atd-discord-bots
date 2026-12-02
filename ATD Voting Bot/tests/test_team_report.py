@@ -13,6 +13,14 @@ def record(name, tier, timestamp='10/20/2026 12:00:00', error=''):
         teams=[['Los Angeles Lakers', tier]], error=error))}
 
 
+def valued_record(name, tier, value):
+    row=record(name,tier)
+    payload=json.loads(row['payload'])
+    payload['calculated_values']={'Los Angeles Lakers':value}
+    row['payload']=json.dumps(payload)
+    return row
+
+
 class TeamReportTests(unittest.TestCase):
     def test_rocket_logos_keep_their_identity_even_with_only_one_target_team(self):
         emojis = [SimpleNamespace(name=name) for name in ('Rockets', 'HOU', 'rockets~2', 'DVR', 'SDR', 'Denver')]
@@ -27,7 +35,7 @@ class TeamReportTests(unittest.TestCase):
     def test_anonymous_image_never_draws_real_voter_names_including_standouts(self):
         from unittest.mock import patch
         from PIL import ImageDraw
-        report = team_report([record(f'PrivateName{i}', 1) for i in range(10)]+[record('SecretStandout', 10)], 'lakers')
+        report = team_report([valued_record(f'PrivateName{i}', 1,'5') for i in range(10)]+[valued_record('SecretStandout', 10,'26')], 'lakers')
         original = ImageDraw.ImageDraw.text
         drawn = []
         def capture(draw, xy, text, *args, **kwargs):
@@ -72,6 +80,22 @@ class TeamReportTests(unittest.TestCase):
             ['10/20/2026 12:00:00', 'B', '5'], ['10/21/2026 12:00:00', 'B', '6']], 'lakers')
         self.assertEqual([v['calculated_value'] for v in report['votes']], ['3', None])
 
+    def test_confirmed_alias_links_changed_name_to_calculated_value(self):
+        header=['Timestamp','Enter Discord Name','[Los Angeles Lakers]']
+        rows=[header,['11/29/2026 17:05:29','bar (#1 Justin Herbert Fan)','Tier 3'],
+              header,['11/29/2026 3:31:39','bar','19']]
+        aliases={'bar':499270544991059986,'bar (#1 justin herbert fan)':499270544991059986}
+        report=report_from_rows(rows,'lakers',aliases=aliases)
+        self.assertEqual(report['votes'][0]['calculated_value'],'19')
+        self.assertIsNone(report_from_rows(rows,'lakers')['votes'][0]['calculated_value'])
+
+    def test_ambiguous_alias_rows_still_require_matching_timestamp(self):
+        header=['Timestamp','Enter Discord Name','[Los Angeles Lakers]']
+        rows=[header,['11/29/2026 17:05:29','Bar nickname','Tier 3'],header,
+              ['11/29/2026 3:31:39','bar','19'],['11/29/2026 4:31:39','Bar old','20']]
+        aliases={name:499270544991059986 for name in ('bar nickname','bar','bar old')}
+        self.assertIsNone(report_from_rows(rows,'lakers',aliases=aliases)['votes'][0]['calculated_value'])
+
     def test_latest_original_ballot_controls_grouping_not_formula_table(self):
         header = ['Timestamp', 'Enter Discord Name', '[Los Angeles Lakers]']
         report = report_from_rows([header, ['10/20/2026 12:00:00', 'A', 'Tier 1'],
@@ -109,11 +133,30 @@ class TeamReportTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             match_team('Portland', ['Portland Fire', 'Portland Trail Blazers'])
 
-    def test_twenty_consensus_votes_and_one_tier_eight_standout(self):
-        rows = [record(str(i), i % 3 + 1) for i in range(20)] + [record('Outlier', 8)]
+    def test_calculated_values_flag_outlier_even_in_same_tier(self):
+        rows = [valued_record(str(i), 3, str(i % 16+1)) for i in range(20)] + [valued_record('Outlier', 3,'26')]
         report = team_report(rows, ':lakers:')
         self.assertEqual([v['name'] for v in report['votes'] if v['standout']], ['Outlier'])
         self.assertEqual(sum(report['counts']), 21)
+
+    def test_screenshot_flags_twenty_point_five_and_twenty_six(self):
+        values=[1,4.5,6,4,3,7.5,5,8,6,13,8,7,12,8,8,7.5,10.5,11,12.5,15,12.5,12.5,16,20.5,17,13.5,14,15.5,26,16]
+        report=team_report([valued_record(str(i),3,str(n)) for i,n in enumerate(values)],'lakers')
+        self.assertEqual({v['calculated_value'] for v in report['votes'] if v['standout']},{'1','20.5','26'})
+
+    def test_tier_outlier_is_not_flagged_when_bracket_values_agree(self):
+        rows=[valued_record(str(i),1,'8') for i in range(10)]+[valued_record('Other',10,'8')]
+        self.assertFalse(any(v['standout'] for v in team_report(rows,'lakers')['votes']))
+
+    def test_missing_values_and_small_samples_cannot_be_standouts(self):
+        rows=[valued_record(str(i),1,value) for i,value in enumerate(('0','1','2','30',None,'NaN','#REF!'))]
+        report=team_report(rows,'lakers')
+        self.assertEqual(report['value_count'],4)
+        self.assertFalse(any(v['standout'] for v in report['votes']))
+
+    def test_low_calculated_outlier_is_also_flagged(self):
+        rows=[valued_record(str(i),3,'25') for i in range(10)]+[valued_record('Low',3,'1')]
+        self.assertEqual([v['name'] for v in team_report(rows,'lakers')['votes'] if v['standout']],['Low'])
 
     def test_tied_votes_do_not_flag_adjacent_tiers_and_small_samples_do_not_flag(self):
         report = team_report([record(str(i), 2) for i in range(20)] + [record('Other', 3)], 'lakers')

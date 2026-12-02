@@ -28,7 +28,33 @@ class Store:
                 PRIMARY KEY (draft, team));
             CREATE TABLE IF NOT EXISTS reveal_penalty_links (
                 draft TEXT PRIMARY KEY, theme_draft_id INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS reveal_sources (
+                draft TEXT PRIMARY KEY, original_sheet TEXT NOT NULL, original_gid INTEGER NOT NULL,
+                final_sheet TEXT NOT NULL, final_gid INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS receipt_recipients (
+                draft TEXT NOT NULL, user_id INTEGER NOT NULL, ballot_key TEXT NOT NULL,
+                status TEXT NOT NULL, PRIMARY KEY(draft,user_id));
+            CREATE TABLE IF NOT EXISTS reveal_deduction_notes (
+                draft TEXT NOT NULL, team TEXT NOT NULL, wins INTEGER NOT NULL CHECK(wins>0),
+                PRIMARY KEY(draft,team));
         ''')
+        # Preserve prior deliveries across upgrades; uncertain sends must not spam.
+        with self.db:
+            for row in self.db.execute("SELECT draft,key,status,detail FROM deliveries WHERE status IN ('sent','sending','uncertain')").fetchall():
+                if row['detail'].isdecimal():
+                    self.db.execute('INSERT OR IGNORE INTO receipt_recipients VALUES (?,?,?,?)',
+                                    (row['draft'],int(row['detail']),row['key'],row['status']))
+
+    def has_receipt(self, draft, uid):
+        return self.db.execute('SELECT 1 FROM receipt_recipients WHERE draft=? AND user_id=?',(draft,uid)).fetchone() is not None
+
+    def note_receipt(self, draft, uid, key, status='sent'):
+        with self.db:
+            self.db.execute('INSERT OR REPLACE INTO receipt_recipients VALUES (?,?,?,?)',(draft,uid,key,status))
+
+    def clear_receipt_attempt(self, draft, uid):
+        with self.db:
+            self.db.execute("DELETE FROM receipt_recipients WHERE draft=? AND user_id=? AND status='sending'",(draft,uid))
 
     def tracks(self):
         return [dict(r) for r in self.db.execute('SELECT * FROM tracks WHERE active=1')]
@@ -36,6 +62,30 @@ class Store:
     def penalty_link(self, draft):
         row = self.db.execute('SELECT theme_draft_id FROM reveal_penalty_links WHERE draft=?', (str(draft),)).fetchone()
         return row[0] if row else None
+
+    def set_reveal_deduction_note(self, draft, team, wins):
+        """Display-only annotation; never subtract from the sheet record."""
+        from votes import normalize
+        if not str(draft).isdigit() or not normalize(team) or type(wins) is not int or wins<=0:
+            raise ValueError('Use a numeric draft, team name and positive whole-win deduction.')
+        with self.db:
+            self.db.execute('INSERT OR REPLACE INTO reveal_deduction_notes VALUES (?,?,?)',
+                            (str(draft),normalize(team),wins))
+
+    def reveal_deduction_note(self, draft, team):
+        from votes import normalize
+        row=self.db.execute('SELECT wins FROM reveal_deduction_notes WHERE draft=? AND team=?',
+                            (str(draft),normalize(team))).fetchone()
+        return f'Win deduction: **−{row[0]} wins**.' if row else None
+
+    def reveal_sources(self, draft):
+        row = self.db.execute('SELECT * FROM reveal_sources WHERE draft=?', (str(draft),)).fetchone()
+        return dict(row) if row else None
+
+    def set_reveal_sources(self, draft, original_sheet, original_gid, final_sheet, final_gid):
+        with self.db:
+            self.db.execute('INSERT OR REPLACE INTO reveal_sources VALUES (?,?,?,?,?)',
+                            (str(draft), original_sheet, int(original_gid), final_sheet, int(final_gid)))
 
     def set_penalty_link(self, draft, theme_draft_id):
         with self.db:

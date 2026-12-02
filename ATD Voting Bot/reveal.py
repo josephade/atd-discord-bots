@@ -49,14 +49,49 @@ def record_text(row):
     return f'{w}-{l}'
 
 
+def paired_standings(original_rows, final_rows):
+    """Join explicit before/after tables by team, never by seed or GM row order."""
+    originals = {normalize(r['team']): r for r in standings(original_rows)}
+    finals = standings(final_rows, allow_negative_wins=True)
+    if set(originals) != {normalize(r['team']) for r in finals}:
+        raise ValueError('Original and final standings must contain exactly the same teams. Nothing was revealed.')
+    for result in finals:
+        original = dict(originals[normalize(result['team'])])
+        # Only the numeric annotation at the end is a deduction; other
+        # parenthetical GM nicknames remain intact.
+        match = re.search(r'\s*\(\s*(\d+)\s*\)\s*$', original['gm'])
+        deduction = int(match.group(1)) if match else 0
+        if match:
+            original['gm'] = original['gm'][:match.start()].strip()
+        if not original['gm']:
+            raise ValueError(f'{original["team"]}: the original standings need a GM label.')
+        result.update(gm=original['gm'], original=original, win_deduction=deduction,
+                      record_source='paired_standings')
+    return finals
+
+
+def original_record_lines(result, draft):
+    """Report the measured original record, not final wins plus a deduction."""
+    original = result['original']
+    lines = [f'Before deductions and balancing: **{record_text(original)} · {ordinal(original["seed"])} Seed**.']
+    deduction = result['win_deduction']
+    if deduction:
+        lines.append(f'Win deduction: **−{deduction} wins**.')
+    lines.append('Final record includes league balancing. The voting image shows the original voter selections.')
+    from penalties import carryover_details
+    carry = carryover_details(result, draft)
+    if carry:
+        lines.append(f'The remaining **{carry["carryover_wins"]}-win deduction carries over to ATD {carry["carryover_to_draft"]}**.')
+    return lines
+
+
 def ordinal(number):
     suffix = 'th' if 10 <= number % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(number % 10, 'th')
     return f'{number}{suffix}'
 
 
-def gm_ids(row, members, aliases, explicit=()):
-    if explicit:
-        return list(dict.fromkeys(explicit))
+def gm_parts(row, members, aliases):
+    """[(sheet name, Discord ID or None)] for each GM named in the cell."""
     def identify(name):
         # Confirmed IDs remain valid historical identities after leaving a guild.
         if normalize(name) in aliases:
@@ -66,9 +101,27 @@ def gm_ids(row, members, aliases, explicit=()):
 
     whole = identify(row['gm'])
     if whole:
-        return [whole]
+        return [(row['gm'], whole)]
     parts = re.split(r'\s*(?:/|,|&|\band\b)\s*', row['gm'], flags=re.I)
-    resolved = [identify(p) for p in parts if p.strip()]
+    if len(parts) == 1:
+        # Some standings use "Cruz Hayden" instead of "Cruz / Hayden".
+        # Split only when every individual token has a verified identity;
+        # never guess a partial name or silently drop a co-GM.
+        words = row['gm'].split()
+        resolved = [(name, identify(name)) for name in words]
+        if len(words) > 1 and all(uid for _, uid in resolved):
+            return resolved
+    return [(p, identify(p)) for p in parts if p.strip()]
+
+
+def gm_ids(row, members, aliases, explicit=()):
+    resolved = [uid for _, uid in gm_parts(row, members, aliases)]
+    # A complete verified live GM label takes priority over an old team
+    # override, which may belong to a previous version of the standings.
+    if resolved and all(resolved):
+        return list(dict.fromkeys(resolved))
+    if explicit:
+        return list(dict.fromkeys(explicit))
     # Never partially credit an ambiguous co-GM cell.
     return list(dict.fromkeys(resolved)) if resolved and all(resolved) else []
 
