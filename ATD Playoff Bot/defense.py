@@ -36,6 +36,25 @@ def duels(players,defenders,minutes,motion_system):
     return results
 
 
+def post_moves(players,defenders,minutes,current):
+    """Elite footwork beats size and timing; quick-footed bigs recover.
+
+    Only the individual post duel softens. Weak-side rim protection is a
+    separate input and still applies in full, whoever is scoring.
+    """
+    result=[]
+    for player,duel in zip(players,current):
+        skill=tendencies.post_skill(player)
+        slot={'PG':0,'SG':1,'SF':2,'PF':3,'C':4}[player['position']]
+        if skill and slot>=3:
+            covered=sum(minutes[j] for j in (slot,slot+5))
+            mobility=sum(matchups.clamp(spacing.outside_quality(defenders[j]),0,1)*minutes[j]
+                         for j in (slot,slot+5))/max(1,covered)
+            duel=dict(duel,post=duel['post']*(1-.80*skill*(1-mobility)))
+        result.append(duel)
+    return result
+
+
 def pace_adjustment(series):
     # A conditional score effect, not a change to the odds or winning margin.
     # Ordinary defenses have no effect; two elite units can slow both scores.

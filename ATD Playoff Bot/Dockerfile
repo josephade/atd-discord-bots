@@ -12,6 +12,7 @@ COPY modern.py defensive_honors.json ./
 COPY spacing.py ./
 COPY tendencies.py rebounding.py series_recap.py ./
 COPY defense.py physical.py physical_bios.json offense.py ./
+COPY replay.py broadcast.py ./
 COPY tests/ ./tests/
 RUN STATE_DIR=/tmp/playoff-build-tests python -m unittest discover -s tests -v
 CMD ["python", "bot.py"]

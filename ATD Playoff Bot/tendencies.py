@@ -10,6 +10,25 @@ _MOTION = {
     'stephencurry': 'https://www.nba.com/warriors/news/warriors-basketball-101-motion-offense-revolves-around-stephen-currys-organized-chaos-20260127',
     'klaythompson': 'https://www.nba.com/nuggets/news/film-study-look-at-new-wrinkle-denvers-defense',
 }
+# Commissioner-style scouting estimates (0-1) of scoring craft in the post:
+# footwork, counters, touch. Box scores cannot measure this. Edit freely, or
+# set post_skill on a profile to override one player.
+_POST_SKILL = {
+    'hakeemolajuwon': 1.0, 'kevinmchale': 1.0,
+    'kareemabduljabbar': .95, 'nikolajokic': .95,
+    'timduncan': .85, 'joelembiid': .85, 'dirknowitzki': .85,
+    'shaquilleoneal': .80, 'charlesbarkley': .80, 'paugasol': .80, 'yaoming': .80,
+    'bernardking': .80, 'adriandantley': .80, 'kevindurant': .80,
+    'patrickewing': .75, 'karlmalone': .75, 'kevingarnett': .75, 'aljefferson': .75,
+    'zachrandolph': .75, 'lamarcusaldridge': .75, 'bobmcadoo': .75, 'wiltchamberlain': .75,
+    'boblanier': .75, 'carmeloanthony': .75, 'alperensengun': .75,
+    'davidrobinson': .70, 'arvydassabonis': .70, 'anthonydavis': .70, 'jacksikma': .70,
+    'markaguirre': .70,
+    'chriswebber': .65, 'eltonbrand': .65, 'demarcuscousins': .65, 'giannisantetokounmpo': .65,
+    'karlanthonytowns': .65,
+    'mosesmalone': .60, 'artisgilmore': .60, 'robertparish': .60, 'braddaugherty': .60,
+    'riksmits': .60, 'amarestoudemire': .60,
+}
 _PROJECTIONS = {'bobmcadoo': (5.0,.36), 'rickbarry': (5.5,.36)}
 
 
@@ -18,11 +37,17 @@ def attach(players):
         key=historical.normalized(player['name']);p=player['profile']
         if key in _MOTION and 'motion_shooter' not in p:
             p.update(motion_shooter=True,motion_source=_MOTION[key])
+        if key in _POST_SKILL and 'post_skill' not in p:
+            p.update(post_skill=_POST_SKILL[key],post_skill_source='Scouting estimate, not a measured statistic')
         if key in _PROJECTIONS and 'projected_tpa36' not in p:
             volume,pct=_PROJECTIONS[key]
             p.update(projected_tpa36=volume,projected_three_pct=pct,
                      projection_source='Commissioner modern-era projection, 2026-12-01')
     return players
+
+
+def post_skill(player):
+    return matchups.clamp(player['profile'].get('post_skill',0),0,1)
 
 
 def shooting(player):

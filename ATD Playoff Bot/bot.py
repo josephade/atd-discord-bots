@@ -15,6 +15,7 @@ import discord
 from discord.ext import commands
 from dotenv import load_dotenv
 
+import broadcast
 import engine
 import render
 import sheet_source
@@ -37,6 +38,7 @@ intents.message_content=True
 bot=commands.Bot(command_prefix='!',intents=intents,help_command=None,allowed_mentions=discord.AllowedMentions.none())
 log=logging.getLogger('atd.playoffs')
 _logo_cache=OrderedDict()
+_video_lock=asyncio.Lock()
 
 
 def credentials():
@@ -198,6 +200,67 @@ async def emoji_image(logo):
         return None
 
 
+async def game_video(s,g):
+    """The saved game's MP4 as (path, seconds). Rendering happens off the event loop."""
+    if g.get('rosters'):
+        s=copy.deepcopy(s)
+        s['high']['roster'],s['low']['roster']=g['rosters']
+    logos=await asyncio.gather(emoji_image(s['high']['logo']),emoji_image(s['low']['logo']))
+    # Wait here, not in worker threads: other commands need those.
+    async with _video_lock:
+        return await asyncio.to_thread(broadcast.video,s,g,logos)
+
+
+def watch_title(s,g):
+    return ('TEST · ' if s.get('is_test') else '')+f"**Game {g['number']} · Series {s['id']}** · {team_text(s['high'])} vs {team_text(s['low'])}"
+
+
+class LiveGame(discord.ui.View):
+    """Holds back the result until the video has had time to play."""
+    def __init__(self,ctx,s,g,saved,seconds):
+        super().__init__(timeout=seconds+60)
+        self.ctx,self.s,self.g,self.saved=ctx,s,g,saved
+        self.posted=False;self.message=None
+
+    async def reveal(self):
+        if self.posted:
+            return
+        self.posted=True
+        self.stop()
+        await post_game(self.ctx,self.s,self.g,saved=self.saved)
+        if self.message:
+            try:
+                await self.message.edit(view=None)
+            except discord.HTTPException:
+                pass
+
+    @discord.ui.button(label='Skip to Result',style=discord.ButtonStyle.secondary)
+    async def skip(self,interaction,button):
+        await interaction.response.defer()
+        await self.reveal()
+
+
+async def broadcast_game(ctx,s,g,saved):
+    """Show the game first and its result after. The game is already saved."""
+    note=await ctx.send(watch_title(s,g)+'\nGetting the broadcast ready. This can take a minute.')
+    try:
+        path,seconds=await game_video(s,g)
+        view=LiveGame(ctx,s,g,saved,seconds)
+        view.message=await ctx.send(watch_title(s,g)+'\nPress play. The result posts when the game ends.',file=discord.File(path,filename='game.mp4'),view=view)
+    except Exception:
+        # A video problem must never hide a result that already counts.
+        log.exception('Could not show game %s of series %s',g['number'],s['id'])
+        await ctx.send('The video is unavailable, so here is the result.')
+        await post_game(ctx,s,g,saved=saved)
+        return
+    try:
+        await note.delete()
+    except discord.HTTPException:
+        pass
+    await asyncio.sleep(seconds+5)
+    await view.reveal()
+
+
 class GamePages(discord.ui.View):
     def __init__(self,s,g):
         super().__init__(timeout=900)
@@ -233,6 +296,17 @@ class GamePages(discord.ui.View):
     async def next_game(self,interaction,button):
         import controls
         await controls.play_game(sys.modules[__name__],interaction,self.s['id'],self.g['number']+1)
+
+    @discord.ui.button(label='Watch Game',style=discord.ButtonStyle.primary)
+    async def watch(self,interaction,button):
+        await interaction.response.defer(ephemeral=True,thinking=True)
+        try:
+            path,_=await game_video(self.s,self.g)
+            await interaction.followup.send(watch_title(self.s,self.g),file=discord.File(path,filename='game.mp4'),ephemeral=True)
+        except Exception as exc:
+            if not isinstance(exc,ValueError):
+                log.exception('Could not show game %s of series %s',self.g['number'],self.s['id'])
+            await interaction.followup.send(str(exc) if isinstance(exc,ValueError) else 'The video could not be made. The saved result is unchanged.',ephemeral=True)
 
     @discord.ui.button(label='Series Controls',style=discord.ButtonStyle.secondary)
     async def controls(self,interaction,button):
@@ -472,15 +546,18 @@ async def sim(ctx,*,text: str=''):
             sid=choose_play(ctx)
             await ctx.send(embed=series_embed(store.series(ctx.guild.id,sid),store.games(ctx.guild.id,sid)))
         return
-    match=re.fullmatch(r'(?:game\s*)?([1-7])(?:\s+(\d+))?',text.strip(),re.I)
+    match=re.fullmatch(r'(?:game\s*)?([1-7])(?:\s+(\d+))?(\s+watch)?',text.strip(),re.I)
     if not match:
-        raise ValueError('Use !sim Game 1 [series ID]. The series ID is optional after !simfocus.')
+        raise ValueError('Use !sim Game 1 [series ID], and add watch at the end to see it played first. The series ID is optional after !simfocus.')
     number=int(match[1]);sid=choose_play(ctx,int(match[2]) if match[2] else None)
     if not sim_commissioner(ctx) and not store.can_play_game(ctx.guild.id,sid,ctx.author.id,number):
         raise commands.CheckFailure(SIM_HOME_ONLY)
     async with ctx.typing():
         s,g,created=await workflow.play(store,ctx.guild.id,sid,number,ctx.author.id,credentials(),DATA_PATH.parent/'nba-baselines.sqlite3')
-        await post_game(ctx,s,g,saved=not created)
+        if not match[3]:
+            await post_game(ctx,s,g,saved=not created)
+    if match[3]:
+        await broadcast_game(ctx,s,g,saved=not created)
 
 
 @bot.command()
@@ -576,6 +653,14 @@ async def boxscore(ctx,number: int,sid: int=None):
 
 
 @bot.command()
+async def watch(ctx,number: int,sid: int=None):
+    s,g,_=store.game(guild_id(ctx),choose(ctx,sid),number)
+    async with ctx.typing():
+        path,_=await game_video(s,g)
+        await ctx.send(watch_title(s,g),file=discord.File(path,filename='game.mp4'))
+
+
+@bot.command()
 async def seriesstats(ctx,sid: int=None):
     sid=choose(ctx,sid)
     s=store.series(guild_id(ctx),sid)
@@ -608,14 +693,14 @@ async def simhelp(ctx,mode: str=''):
             embed.description='In your linked match thread, use `!sim Game 1`, then the next game number. You must be a registered GM of one of the teams. A commissioner sets the odds and deductions first. `!sim` shows your series. Saved games cannot be rerolled.'
         else:
             embed.description+='\nUse **Team GMs** privately to register each team’s GMs. In the match thread open !sim and select the matchup once; its GMs can then use !sim Game 1.'
-        embed.add_field(name='View results',value='`!playoffs` · bracket\n`!series [ID]` · matchup\n`!boxscore <game> [ID]` · saved game\n`!seriesstats [ID]` · averages\n`!simroster <seed>` · players\n`!simvote <ID> <0-7>` · optional ballots',inline=False)
+        embed.add_field(name='View results',value='`!playoffs` · bracket\n`!series [ID]` · matchup\n`!sim Game <1-7> watch` · play a game and watch it before the result\n`!watch <game> [ID]` · watch a saved game\n`!boxscore <game> [ID]` · saved game\n`!seriesstats [ID]` · averages\n`!simroster <seed>` · players\n`!simvote <ID> <0-7>` · optional ballots',inline=False)
         if admin(ctx):
             embed.add_field(name='End a tournament',value='`!simcancel ATD <number>` · stop early and allow a new ATD; saved games are kept.\n`!simarchive` · archive completed playoffs.',inline=False)
         embed.set_footer(text='Use #atd-sims or its threads. !simhelp advanced shows the optional manual controls.')
         await ctx.send(embed=embed)
         return
     embed=discord.Embed(title='ATD Playoff Bot',description='Voting odds decide the winner. Box scores are simulated. Saved games cannot be rerolled.',color=0x46DFB0)
-    embed.add_field(name='GM commands',value='`!sim Game <1-7> [ID]` · registered GMs: own series only\n`!sim` · your series\n`!playoffs` · bracket\n`!series [ID]` · matchup, odds and results\n`!simvote <ID> <0-7>` · latest ballot (DM supported)\n`!boxscore <game> [ID]` / `!boxscores` · saved game\n`!seriesstats [ID]` · simulated averages\n`!simroster <seed>` · roster\n`!simhelp` · this help',inline=False)
+    embed.add_field(name='GM commands',value='`!sim Game <1-7> [ID]` · registered GMs: own series only; add `watch` to see it first\n`!watch <game> [ID]` · watch a saved game\n`!sim` · your series\n`!playoffs` · bracket\n`!series [ID]` · matchup, odds and results\n`!simvote <ID> <0-7>` · latest ballot (DM supported)\n`!boxscore <game> [ID]` / `!boxscores` · saved game\n`!seriesstats [ID]` · simulated averages\n`!simroster <seed>` · roster\n`!simhelp` · this help',inline=False)
     if admin(ctx):
         embed.add_field(name='Admin setup (private channel)',value='`!simsetup ATD <number>` · automatic setup\n`!simcreate <ATD name>`\n`!simtest <ATD name>` · labelled test; archive at any time\n`!simteam <seed> <emoji> <name>`\n`!simsetroster <seed>` + 10 `Name | Season` lines\n`!simsheet <URL> | <tab>` · `!simimport <seed>`\n`!simloadstats <seed>` · exact-season NBA baselines\n`!simprofile <seed> <slot> <PPG> <RPG> <APG>`\n`!simbracket`\n`!simresetbracket CONFIRM` · only before any game',inline=False)
         embed.add_field(name='Admin series controls',value='`!simodds <ID> <higher-seed %>`\n`!simclosevotes <ID>`\n`!simpenalty <ID> <seed> [10 or 0]`\n`!simfocus <ID>` · choose this channel/thread’s series\n`!sim Game <1-7> [ID]` · play next game\n`!simquarterfinals <8 winning seeds>`\n`!simwinner <ID> <winning seed or 0>`\n`!simadvance` · create next round\n`!simaudit <ID> <game>` · `!simexport`\n`!simarchive` · archive completed season\n`!simcancel ATD <number>` · stop early, keep saved games\nOnly `!sim` and `!simfocus` can run outside the private setup channel.',inline=False)

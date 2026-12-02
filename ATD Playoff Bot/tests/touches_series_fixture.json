@@ -178,7 +178,9 @@
      "height_inches": 84,
      "weight_lbs": 255,
      "physical_source": "NBA Stats PlayerIndex; season=2025-26, historical=1; 2026-12-01",
-     "physical_nba_id": 165
+     "physical_nba_id": 165,
+     "post_skill": 1.0,
+     "post_skill_source": "Scouting estimate, not a measured statistic"
     }
    },
    {
@@ -529,7 +531,9 @@
      "height_inches": 82,
      "weight_lbs": 215,
      "physical_source": "NBA Stats PlayerIndex; season=2025-26, historical=1; 2026-12-01",
-     "physical_nba_id": 77449
+     "physical_nba_id": 77449,
+     "post_skill": 0.6,
+     "post_skill_source": "Scouting estimate, not a measured statistic"
     }
    },
    {
@@ -707,7 +711,9 @@
      "height_inches": 90,
      "weight_lbs": 310,
      "physical_source": "NBA Stats PlayerIndex; season=2025-26, historical=1; 2026-12-01",
-     "physical_nba_id": 2397
+     "physical_nba_id": 2397,
+     "post_skill": 0.8,
+     "post_skill_source": "Scouting estimate, not a measured statistic"
     }
    }
   ]

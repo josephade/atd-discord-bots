@@ -382,3 +382,24 @@ worse (bounded at .03 on 2PT and .015 on 3PT). An explicit first option now lead
 the other starters by at least 15% in neutral touches instead of 35%; an explicit
 second option leads the remaining starters by 5%. These are modelling choices.
 Winners, scores and odds are unaffected; saved games and 2.3 replay are frozen.
+
+Engine 2.5 adds a labelled post-skill rating (0-1, in tendencies.py) for bigs and
+forwards with elite footwork and touch. It softens the individual post defender,
+by up to 80% against an immobile one and less against a mobile one. Weak-side rim
+protection is unchanged. Ratings are scouting estimates, not measured statistics;
+a post_skill value on a profile overrides the list. Engine 2.4 replay is frozen.
+
+## Watching games
+
+`!sim Game 3 watch` plays and saves the game, posts a video, then posts the result
+when the video's running time is over (or on **Skip to Result**). `!watch 3 [ID]`
+and the **Watch Game** button show any saved game. Plain `!sim Game 3` still posts
+the result immediately.
+
+`replay.py` builds the play-by-play from the saved game. Shots, free throws and
+turnovers match every player's box score, quarters end on the saved scores and
+lineups use the saved minutes. The order of plays and player movement are
+illustrative, since the engine does not simulate possessions. Nothing is written
+back to the game. `broadcast.py` draws it and encodes an MP4 using the ffmpeg
+binary bundled with imageio-ffmpeg. Videos are made one at a time and the twelve
+most recent stay in the temp folder. If a video fails, the result still posts.

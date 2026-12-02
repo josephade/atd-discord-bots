@@ -1,4 +1,4 @@
-"""Sharp PNG cards rendered directly at full resolution; no GIFs or browser."""
+"""Sharp PNG cards rendered directly at full resolution; see broadcast.py for video."""
 from io import BytesIO
 from pathlib import Path
 from functools import lru_cache
