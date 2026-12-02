@@ -102,7 +102,7 @@ class FluxAutoPickTests(unittest.IsolatedAsyncioTestCase):
             _data={'100': dict(enabled=True, emoji='TEAM', picks=[pick])}, _last_autopick=None,
             _resolve_emoji_input=lambda s: s, _is_valid_emoji=lambda s: True, _save_data=Mock(),
             _fetch_availability=Mock(return_value={'booker': True}), _fetch_roster_names=Mock(return_value=set()))
-        channel, user = NS(send=AsyncMock()), NS(id=100, display_name='GM', send=AsyncMock())
+        channel, user = NS(id=1, send=AsyncMock()), NS(id=100, display_name='GM', send=AsyncMock())
         await ns['_do_auto_pick_inner'](channel, user, 1, set())
         channel.send.assert_awaited_once_with("1. TEAM Booker '23 $27")
         self.assertEqual(ns['_data']['100']['picks'], [])
@@ -116,7 +116,7 @@ class FluxAutoPickTests(unittest.IsolatedAsyncioTestCase):
             _data={'100': dict(enabled=True, emoji='TEAM', picks=[pick])}, _last_autopick=None,
             _resolve_emoji_input=lambda s: s, _is_valid_emoji=lambda s: True, _save_data=Mock(),
             _fetch_availability=Mock(return_value={'booker': True}), _fetch_roster_names=Mock(return_value=set()))
-        channel, user = NS(send=AsyncMock()), NS(id=100, display_name='GM', send=AsyncMock())
+        channel, user = NS(id=1, send=AsyncMock()), NS(id=100, display_name='GM', send=AsyncMock())
         await ns['_do_auto_pick_inner'](channel, user, 1, set())
         channel.send.assert_not_awaited()
         self.assertEqual(ns['_data']['100']['picks'], [pick])

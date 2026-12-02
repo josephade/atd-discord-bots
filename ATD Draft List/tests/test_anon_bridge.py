@@ -12,6 +12,12 @@ def snapshot(picks=None, revision=1):
 
 
 class ClientTests(unittest.IsolatedAsyncioTestCase):
+    async def test_thanos_mode_alias_uses_existing_authenticated_theme_connection(self):
+        self.client.request.return_value=snapshot()
+        await self.client.mode(self.ctx,'thanos 35')
+        self.assertEqual(self.data['100']['anon_draft_id'],35)
+        self.client.request.assert_awaited_once_with('100',35)
+
     async def test_alllists_uses_live_current_draft_teams_without_mutating_saved_lists(self):
         self.client.owner=100
         self.data['100']['anon_draft_id']=30

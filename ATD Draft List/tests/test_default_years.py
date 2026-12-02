@@ -83,7 +83,7 @@ class DefaultYearAutoPickTests(unittest.IsolatedAsyncioTestCase):
                   _fetch_availability=lambda **kw: {'terry porter': True},
                   _fetch_roster_names=lambda **kw: set(),
                   _canonical_names={'terry porter': 'Terry Porter'})
-        channel = NS(send=AsyncMock())
+        channel = NS(id=1, send=AsyncMock())
         user = NS(id=74, display_name='Crispy', send=AsyncMock())
         await ns['_do_auto_pick_inner'](channel, user, 74, set())
         channel.send.assert_awaited_once_with("74. :team: Terry Porter '91")

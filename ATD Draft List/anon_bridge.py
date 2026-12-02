@@ -159,6 +159,9 @@ class AnonymousLists:
         return picks
 
     async def mode(self, ctx, text):
+        parts = text.split()
+        if parts and parts[0] == 'thanos':
+            text = ' '.join(['anon'] + parts[1:])
         if self.owner is not None:
             if ctx.author.id != self.owner:
                 raise BridgeError('Only the bot owner can change draft mode. Your owner enables Anonymous Budget for every registered GM at once.')
@@ -202,7 +205,7 @@ class AnonymousLists:
                 entry = self.data.setdefault(uid, {'picks': [], 'enabled': True, 'emoji': ''})
                 entry.update(anon_draft_id=draft, anon_owner_managed=True)
                 self.apply(uid, member)
-        await ctx.send(f'Anonymous Budget mode enabled for all {len(members)} registered GMs in Theme draft {draft}, including co-GMs. '
+        await ctx.send(f'Theme draft mode enabled for all {len(members)} registered GMs in draft {draft}, including co-GMs. '
                        'They can DM Draft List !setlist directly; no individual mode command or emoji setup is needed. Fresh lists require prices; years are optional.')
 
     async def sync_price_source(self, source):

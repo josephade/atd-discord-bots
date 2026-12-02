@@ -13,6 +13,7 @@ from discord.ext import commands
 from googleapiclient.discovery import build
 from oauth2client.service_account import ServiceAccountCredentials
 from player_years import get_default_year
+from round_lists import split_round_header, select_list, consume_list, track_scheduled
 from flux_rules import parse_prices, find_player, qualify as qualify_flux_pick, threshold as flux_threshold, failure_message, saved_message, failure_reports
 
 from config import (
@@ -51,9 +52,28 @@ def _save_data(data: dict):
 
 _data = _load_data()
 
-# In-memory set of player names (lowercase) auto-picked this draft session.
+# In-memory player names (lowercase) picked this draft session, per draft
+# channel/thread so simultaneous divisions don't cross each other's picks off.
 # Catches duplicates instantly — before the sheet has time to update.
-_drafted_this_session: set[str] = set()
+_drafted_by_channel: dict[int, set[str]] = {}
+
+# The draft channel/thread each GM was last pinged in, so their DM relays and
+# list tracking follow the division they're actually drafting in.
+_user_draft_channel: dict[str, int] = {}
+
+
+def _drafted(channel_id: int | None = None) -> set[str]:
+    """One channel's session picks; with no channel, every channel's (used by
+    list commands that don't know which division the GM is in)."""
+    if channel_id is None:
+        return set().union(*_drafted_by_channel.values())
+    return _drafted_by_channel.setdefault(channel_id, set())
+
+
+def _is_draft_channel(channel) -> bool:
+    """The draft channel itself or any thread inside it (one per division)."""
+    return (getattr(channel, 'id', None) == DRAFT_CHANNEL_ID
+            or getattr(channel, 'parent_id', None) == DRAFT_CHANNEL_ID)
 
 # Serializes concurrent auto-picks so two simultaneous Timer Bot pings can't
 # both hit the sheet at once and cause a freeze or double-pick.
@@ -351,7 +371,8 @@ def _fetch_roster_names(force: bool = False) -> set:
     return names
 
 
-def _player_available(player_name: str, availability: dict, roster_names: set | None = None) -> bool:
+def _player_available(player_name: str, availability: dict, roster_names: set | None = None,
+                      channel_id: int | None = None) -> bool:
     """Check availability — taken if EITHER source says so.
 
     The color sheet (PLAYERS_SHEET_NAME) is maintained by ATD Sheet Bot's
@@ -365,7 +386,7 @@ def _player_available(player_name: str, availability: dict, roster_names: set | 
 
     # A previous auto-pick may be seconds ahead of Sheets' colour update.
     # Honour the live channel tracker as well as the two sheet sources.
-    if any(name_lower in drafted for drafted in _drafted_this_session):
+    if any(name_lower in drafted for drafted in _drafted(channel_id)):
         return False
 
     # Roster sheet — ground truth, written directly by Team Sheet Bot.
@@ -592,7 +613,7 @@ async def _do_auto_pick_inner(channel: discord.TextChannel, user: discord.User, 
     """extra_excluded: player names (lowercase) to skip for THIS call only —
     e.g. a player the user was just barred from repicking after being
     blocked/stolen from (Timer Bot-side rule, not a global availability
-    fact, so it can't just go in _drafted_this_session — that would
+    fact, so it can't just go in the session pick set — that would
     incorrectly hide the player from every OTHER team's auto-pick too)."""
     global _last_autopick
     uid       = str(user.id)
@@ -605,8 +626,10 @@ async def _do_auto_pick_inner(channel: discord.TextChannel, user: discord.User, 
         log.info("AUTO-PICK | %s | paused — skipping", user.display_name)
         return
 
-    source_list = user_data.get("picks", [])
-    source_lists = {team_uid: entry.get("picks") for team_uid, entry in _data.items()}
+    turn = globals().get('_flux_turn') or {}
+    source_list, source_round, source_emoji = select_list(user_data, turn)
+    source_lists = {team_uid: select_list(entry, turn) for team_uid, entry in _data.items()}
+    source_generic_lists = {team_uid: entry.get('picks') for team_uid, entry in _data.items()}
     picks = list(retry_picks if retry_picks is not None else source_list)
     if not picks:
         log.warning("AUTO-PICK | %s | pick list empty", user.display_name)
@@ -619,7 +642,7 @@ async def _do_auto_pick_inner(channel: discord.TextChannel, user: discord.User, 
             pass
         return
 
-    emoji = user_data.get("emoji", "")
+    emoji = source_emoji or user_data.get("emoji", "")
     resolved = _resolve_emoji_input(emoji)
     if resolved != emoji:
         # A `:name:` shorthand that failed to resolve when it was first set
@@ -692,7 +715,7 @@ async def _do_auto_pick_inner(channel: discord.TextChannel, user: discord.User, 
         if name_lower in extra_excluded:
             skipped.append(pick["player"])
             log.info("AUTO-PICK | %s | '%s' barred for this repick — skipping", user.display_name, pick["player"])
-        elif _player_available(pick["player"], availability, roster_names):
+        elif _player_available(pick["player"], availability, roster_names, channel.id):
             if 'flux_drop' in pick:
                 if 'flux_target_round' not in pick:
                     continue
@@ -735,19 +758,24 @@ async def _do_auto_pick_inner(channel: discord.TextChannel, user: discord.User, 
         turn = globals().get('_flux_turn')
         if not turn or turn['pick_num'] != pick_num or user.id not in turn['user_ids']:
             return  # The authoritative Timer prompt changed during the price read.
-    _drafted_this_session.add(chosen_pick["player"].lower())
+    if source_round is not None:
+        latest = globals().get('_flux_turn') or {}
+        if (latest.get('pick_num') != pick_num or latest.get('channel_id') != channel.id
+                or latest.get('team_emoji') != emoji):
+            return
+    _drafted(channel.id).add(chosen_pick["player"].lower())
 
     # Set BEFORE posting (not after) — the gateway can echo our own message back
     # into on_message before channel.send() even returns, and the real-time pick
     # tracker below relies on _last_autopick already pointing at this user to know
     # the announcement it just saw is its own auto-pick, not a manual pick to react to.
     previous_autopick = _last_autopick
-    pending = {"user": user, "pick_num": pick_num,
+    pending = {"user": user, "pick_num": pick_num, "channel_id": channel.id,
                "retry_picks": picks[chosen_idx + 1:], "posted_at": time.monotonic()}
     _last_autopick = pending
     team_lists = {
         team_uid: source_lists.get(team_uid) for team_uid, entry in _data.items()
-        if not entry.get('anon_draft_id') and (team_uid == uid or _resolve_emoji_input(entry.get("emoji", "")) == emoji)
+        if not entry.get('anon_draft_id') and (team_uid == uid or _resolve_emoji_input(source_lists[team_uid][2] or '') == emoji)
     }
 
     # Post the pick
@@ -755,7 +783,7 @@ async def _do_auto_pick_inner(channel: discord.TextChannel, user: discord.User, 
     try:
         await channel.send(pick_msg)
     except Exception:
-        _drafted_this_session.discard(chosen_pick["player"].lower())
+        _drafted(channel.id).discard(chosen_pick["player"].lower())
         if _last_autopick is pending:
             _last_autopick = previous_autopick
         raise
@@ -767,11 +795,14 @@ async def _do_auto_pick_inner(channel: discord.TextChannel, user: discord.User, 
     # Preserve a fresh list submitted while channel.send was in flight.
     if retry_picks is None:
         changed = False
-        for team_uid, saved_list in team_lists.items():
-            if saved_list and _data[team_uid].get("picks") is saved_list:
-                _data[team_uid]["picks"] = []
+        for team_uid, (saved_list, saved_round, _) in team_lists.items():
+            if saved_list and consume_list(_data[team_uid], saved_round, saved_list):
                 changed = True
                 log.info("ROUND COMPLETE | cleared remaining picks for uid=%s", team_uid)
+            # A regular one-turn list for this same team must not linger and
+            # unexpectedly fire in a later round after a scheduled list won.
+            if saved_round is not None and _resolve_emoji_input(_data[team_uid].get('emoji', '')) == emoji:
+                changed |= consume_list(_data[team_uid], None, source_generic_lists.get(team_uid))
         if changed:
             _save_data(_data)
 
@@ -780,7 +811,7 @@ async def _do_auto_pick_inner(channel: discord.TextChannel, user: discord.User, 
         skipped_note = f"\n(Skipped {len(skipped)} already-taken: {', '.join(skipped)})" if skipped else ""
         await user.send(
             f"✅ Auto-picked for you: **{pick_msg}**{skipped_note}\n"
-            f"Your pick list for this round has been cleared. Set a new list before your next turn."
+            f"This turn's list has been cleared. Lists saved for other rounds are unchanged."
         )
     except Exception:
         pass
@@ -803,6 +834,10 @@ _anonymous_lists = AnonymousLists(bot, _data, _save_data, _parse_pick_line, _ano
 
 @bot.check
 async def _anonymous_command_check(ctx):
+    if (ctx.command.name in ('setlist', 'clearpicks') and _data.get(str(ctx.author.id), {}).get('anon_draft_id')
+            and re.match(r'^!(?:setlist|clearpicks)\s+round\b', ctx.message.content.strip(), re.I)):
+        await ctx.send('Round-specific lists currently support regular Timer Bot drafts. Keep using your normal private list for anonymous drafts.')
+        return False
     if ctx.command.name in ('wipelists', 'resetall', 'clearlist', 'setlistfor') and any(e.get('anon_draft_id') for e in _data.values()):
         await ctx.send('Anonymous lists are controlled privately by Theme Bot. Use its commissioner tools, or have the owner run !draftmode normal before a global reset.')
         return False
@@ -990,6 +1025,8 @@ async def on_ready():
     if channel:
         await _recover_flux_activity(channel)
         asyncio.create_task(_backfill_drafted_session(channel))
+        for thread in getattr(channel, 'threads', []):
+            asyncio.create_task(_backfill_drafted_session(thread))
 
 
 def _current_draft_history(messages):
@@ -1021,7 +1058,7 @@ async def _backfill_drafted_session(channel: discord.TextChannel):
         all_pick_names = {
             p["player"].lower()
             for user_data in _data.values()
-            for p in user_data.get("picks", [])
+            for p in (user_data.get("picks", []) + [p for slot in user_data.get('round_lists', {}).values() for p in slot.get('picks', [])])
         }
         count = 0
         for msg in current:
@@ -1030,12 +1067,12 @@ async def _backfill_drafted_session(channel: discord.TextChannel):
                     if line.strip().startswith(("SBL_BLOCK |", "SBL_VETO |")):
                         parts = line.split("|")
                         if len(parts) >= 2:
-                            _drafted_this_session.discard(parts[1].strip().lower())
+                            _drafted(channel.id).discard(parts[1].strip().lower())
             if re.match(r'^\d+\s*\.', msg.content.strip()) and not _has_sbl_intent(msg.content):
                 content_lower = msg.content.lower()
                 for name in all_pick_names:
-                    if name in content_lower and name not in _drafted_this_session:
-                        _drafted_this_session.add(name)
+                    if name in content_lower and name not in _drafted(channel.id):
+                        _drafted(channel.id).add(name)
                         count += 1
         log.info("BACKFILL | marked %d current-draft players taken; older drafts excluded", count)
     except Exception as e:
@@ -1048,7 +1085,7 @@ async def on_message(message: discord.Message):
     if message.author.bot and re.fullmatch(r'\s*\d+\.\s+.+?\s+skipped\s*', message.content, re.I):
         return
     if (message.author.bot and message.author.id == globals().get('FLUX_BOT_ID', 1466803932310405181)
-            and message.channel.id == DRAFT_CHANNEL_ID):
+            and _is_draft_channel(message.channel)):
         text = message.content.replace('*', '').strip()
         if 'flux is in progress' in text.casefold():
             _flux_in_progress = True
@@ -1068,22 +1105,23 @@ async def on_message(message: discord.Message):
     #     globally unavailable, safe to blacklist for everyone)
     #   "**Player** was just blocked from you ... pick someone else." (SBL veto —
     #     barred only for THIS specific team's repick, NOT a global fact, so it
-    #     must not go in _drafted_this_session or it'd wrongly hide the player
+    #     must not go in the session pick set or it'd wrongly hide the player
     #     from every other team's auto-pick too)
     if (
         message.author.bot
-        and message.channel.id == DRAFT_CHANNEL_ID
+        and _is_draft_channel(message.channel)
         and (not TIMER_BOT_ID or message.author.id == TIMER_BOT_ID)
         and bot.user in message.mentions
         and "pick someone else" in message.content.lower()
         and ("has already been taken" in message.content or "was just blocked from you" in message.content)
         and _last_autopick
+        and _last_autopick.get("channel_id", message.channel.id) == message.channel.id
         and time.monotonic() - _last_autopick["posted_at"] < 60
     ):
         retry_excluded: set[str] = set()
         m = re.search(r'[—–-]\s*\*{0,2}(.+?)\*{0,2}\s+has already been taken', message.content)
         if m:
-            _drafted_this_session.add(m.group(1).strip().lower())
+            _drafted(message.channel.id).add(m.group(1).strip().lower())
             log.info("REJECTION | '%s' confirmed taken — retrying", m.group(1).strip())
         else:
             m = re.search(r'\*\*(.+?)\*\*\s+was just blocked from you', message.content)
@@ -1101,12 +1139,12 @@ async def on_message(message: discord.Message):
     # A blocked (or veto'd, i.e. an invalid repick that got undone) player
     # becomes draftable again. _player_available() already re-checks the live
     # sheet on every auto-pick, so this isn't needed for auto-pick correctness
-    # — it just keeps _drafted_this_session accurate for the real-time
+    # — it just keeps the session pick set accurate for the real-time
     # tracker's own cross-off/DM logic, so a later re-pick of this player
     # isn't silently ignored as "already handled".
     if (
         message.author.bot
-        and message.channel.id == DRAFT_CHANNEL_ID
+        and _is_draft_channel(message.channel)
         and (not TIMER_BOT_ID or message.author.id == TIMER_BOT_ID)
         and ("SBL_BLOCK |" in message.content or "SBL_VETO |" in message.content)
     ):
@@ -1116,14 +1154,14 @@ async def on_message(message: discord.Message):
                 parts = [p.strip() for p in line.split("|")]
                 if len(parts) >= 2:
                     freed = parts[1].strip().lower()
-                    _drafted_this_session.discard(freed)
+                    _drafted(message.channel.id).discard(freed)
                     log.info("SBL FREED | '%s' available again", parts[1].strip())
         return
 
     # ── Timer bot ping detection (draft channel only) ─────────────────────────
     if (
         message.author.bot
-        and message.channel.id == DRAFT_CHANNEL_ID
+        and _is_draft_channel(message.channel)
         and (not TIMER_BOT_ID or message.author.id == TIMER_BOT_ID)
         and message.embeds
     ):
@@ -1137,9 +1175,17 @@ async def on_message(message: discord.Message):
                 pick_num = int(m.group(1))
                 _flux_turn = {'pick_num': pick_num, 'channel_id': message.channel.id,
                               'user_ids': [member.id for member in message.mentions]}
+                round_match = re.search(r'Round\s+(\d+)', embed.title or '', re.I)
+                _flux_turn['round'] = int(round_match[1]) if round_match else None
+                _flux_turn['team_emoji'] = next((f.value for f in getattr(embed, 'fields', []) if f.name == 'Team'), None)
+                _flux_turn['price_required'] = '$Price' in desc
+                globals().setdefault('_timer_turns', {})[message.channel.id] = dict(_flux_turn)
                 for mentioned_user in message.mentions:
+                    _user_draft_channel[str(mentioned_user.id)] = message.channel.id
+                for mentioned_user in sorted(message.mentions, key=lambda member:
+                        select_list(_data.get(str(member.id), {}), _flux_turn)[1] is None):
                     uid = str(mentioned_user.id)
-                    if uid in _data and _data[uid].get("picks") and _data[uid].get("enabled", True):
+                    if uid in _data and select_list(_data[uid], _flux_turn)[0] and _data[uid].get("enabled", True):
                         log.info(
                             "AUTO-PICK triggered | User: %s | Pick #%d",
                             mentioned_user.display_name,
@@ -1151,7 +1197,9 @@ async def on_message(message: discord.Message):
 
     # ── Real-time pick tracking (draft channel) ───────────────────────────────
     # Any attempted pick invalidates the cached turn until Timer confirms it again.
-    attempted = re.match(r'^\s*(\d+)\s*\.', message.content)
+    tracked_turn = (globals().get('_flux_turn')
+                    or globals().get('_timer_turns', {}).get(message.channel.id, {}))
+    attempted = re.match(r'^\s*(\d+)\s*[.:]', message.content)
     if attempted and globals().get('_flux_turn') and int(attempted[1]) == _flux_turn['pick_num']:
         _flux_turn = None
     # Any message that starts with "N." or "N ." is a pick announcement.
@@ -1159,13 +1207,13 @@ async def on_message(message: discord.Message):
     # drafted so auto-picks skip them immediately — even before the sheet updates.
     # Also notify users via DM and remove the player from their list.
     if (
-        message.channel.id == DRAFT_CHANNEL_ID
-        and re.match(r'^\d+\s*\.', message.content.strip())
+        _is_draft_channel(message.channel)
+        and re.match(r'^\d+\s*[.:]', message.content.strip())
         and not _has_sbl_intent(message.content)
     ):
         content_lower = message.content.lower()
         if re.match(r'^1\s*\.', message.content.strip()):
-            _drafted_this_session.clear()
+            _drafted(message.channel.id).clear()
             _availability_cache = None
             _roster_cache = None
             log.info("NEW DRAFT | pick #1 cleared previous draft tracking and sheet caches")
@@ -1192,6 +1240,19 @@ async def on_message(message: discord.Message):
                 continue
             if uid == auto_pick_uid:
                 continue
+            # A GM known to be drafting in another division's thread.
+            if _user_draft_channel.get(uid, message.channel.id) != message.channel.id:
+                continue
+            changed, notices = track_scheduled(user_data, message.channel.id, tracked_turn,
+                                              message.author.id, message.content)
+            if changed:
+                _save_data(_data)
+            if notices:
+                try:
+                    recipient = bot.get_user(int(uid)) or await bot.fetch_user(int(uid))
+                    await recipient.send('\n'.join(f'⚠️ **{name}** was taken and removed from your Round {key} list.' for key,name in notices))
+                except Exception:
+                    pass
             picks = user_data.get("picks", [])
             if not picks:
                 continue
@@ -1208,7 +1269,7 @@ async def on_message(message: discord.Message):
             for pick in list(picks):
                 name_lower = pick["player"].lower()
                 if name_lower in content_lower:
-                    _drafted_this_session.add(name_lower)
+                    _drafted(message.channel.id).add(name_lower)
                     pos = picks.index(pick) + 1
                     picks.remove(pick)
                     _save_data(_data)
@@ -1304,7 +1365,9 @@ async def cmd_clearlist(ctx, *, target: str):
     uid = str(member.id)
     _ensure_user(uid)
     old_count = len(_data[uid].get("picks", []))
+    old_count += sum(len(slot.get('picks', [])) for slot in _data[uid].get('round_lists', {}).values())
     _data[uid]["picks"] = []
+    _data[uid]['round_lists'] = {}
     _save_data(_data)
     await ctx.send(f"✅ Cleared **{member.display_name}**'s pick list ({old_count} picks removed).")
 
@@ -1360,7 +1423,7 @@ async def cmd_setlistfor(ctx, target: str, *, text: str = ""):
             taken = []
             for p in picks:
                 name = p["player"]
-                if name.lower() in _drafted_this_session:
+                if name.lower() in _drafted():
                     taken.append(name)
                 elif not _player_available(name, availability, roster_names):
                     taken.append(name)
@@ -1712,6 +1775,12 @@ async def cmd_setlist(ctx, *, text: str = ""):
         await ctx.send("Please DM this command to me directly.")
         return
 
+    try:
+        round_key, text = split_round_header(text)
+    except ValueError as exc:
+        await ctx.send(str(exc))
+        return
+
     if not text.strip():
         await ctx.send(
             "Paste your ranked list right after the command:\n"
@@ -1737,12 +1806,23 @@ async def cmd_setlist(ctx, *, text: str = ""):
             seen.add(key)
             picks.append(pick)
 
-    _data[uid]["picks"] = picks
+    if round_key is None:
+        _data[uid]["picks"] = picks
+    else:
+        emoji = await _ensure_team_emoji(uid)
+        if not _is_valid_emoji(emoji):
+            await ctx.send('Set your team with `!setemoji` first, then save the round list again.')
+            return
+        _data[uid].setdefault('round_lists', {})[round_key] = {
+            'picks': picks, 'emoji': emoji,
+            'channel_id': _user_draft_channel.get(uid, DRAFT_CHANNEL_ID)}
     _save_data(_data)
 
     # Confirm immediately so the user isn't waiting
     preview = "\n".join(f"{i+1}. {_format_pick(p)}" for i, p in enumerate(picks))
     msg = f"✅ Pick list set ({len(picks)} picks):\n```\n{preview}\n```"
+    if round_key is not None:
+        msg = f"✅ **Round {round_key}** · {_data[uid]['round_lists'][round_key]['emoji']} · {len(picks)} options\n```\n{preview}\n```\nOnly this round's list was replaced."
     if dupes:
         msg += f"\n⚠️ **Duplicates removed:** {', '.join(dupes)}"
     await ctx.send(msg)
@@ -1762,6 +1842,15 @@ async def cmd_setlist(ctx, *, text: str = ""):
             pass
 
     asyncio.create_task(_check_and_warn())
+
+
+    turn = globals().get('_flux_turn') or {}
+    if (round_key is not None and turn.get('round') == int(round_key)
+            and ctx.author.id in turn.get('user_ids', [])
+            and select_list(_data[uid], turn)[0]):
+        channel = bot.get_channel(turn['channel_id'])
+        if channel:
+            asyncio.create_task(_do_auto_pick(channel, ctx.author, turn['pick_num']))
 
 
 @bot.command(name="addpick")
@@ -1915,12 +2004,14 @@ async def cmd_mylist(ctx):
     )
     embed.add_field(name="Status", value=status_text, inline=True)
     embed.add_field(name="Emoji",  value=emoji_display, inline=True)
-    embed.add_field(name="Picks",  value=str(len(picks)), inline=True)
+    embed.add_field(name="Picks", value=str(len(picks) + sum(len(slot.get('picks', []))
+                    for slot in user_data.get('round_lists', {}).values())), inline=True)
 
     if not picks:
         embed.add_field(
             name="Pick List",
-            value="_Empty — use `!addpick` or `!setlist` to add picks._",
+            value=("_No general list. Your round-specific lists are below._" if user_data.get('round_lists')
+                   else "_Empty — use `!addpick` or `!setlist` to add picks._"),
             inline=False,
         )
     else:
@@ -1929,6 +2020,11 @@ async def cmd_mylist(ctx):
             preview = preview[:997] + "…"
         embed.add_field(name="Pick List", value=preview, inline=False)
 
+    for key, slot in sorted(user_data.get('round_lists', {}).items(), key=lambda item: int(item[0])):
+        options = slot.get('picks', [])
+        preview = '\n'.join(f'{i+1}. {_format_pick(p)}' for i,p in enumerate(options))
+        embed.add_field(name=f"Round {key} · {slot.get('emoji', '')} · {len(options)} options",
+                        value=preview[:350] or '_Empty_', inline=False)
     await ctx.send(embed=embed)
 
 
@@ -1943,7 +2039,8 @@ async def cmd_steal(ctx, *, text: str):
         await ctx.send("Please DM this command to me directly.")
         return
 
-    channel = bot.get_channel(DRAFT_CHANNEL_ID)
+    channel = (bot.get_channel(_user_draft_channel.get(str(ctx.author.id), 0))
+               or bot.get_channel(DRAFT_CHANNEL_ID))
     if not channel:
         await ctx.send("❌ Couldn't find the draft channel — contact the commissioner.")
         return
@@ -1962,7 +2059,8 @@ async def cmd_block(ctx, *, text: str):
         await ctx.send("Please DM this command to me directly.")
         return
 
-    channel = bot.get_channel(DRAFT_CHANNEL_ID)
+    channel = (bot.get_channel(_user_draft_channel.get(str(ctx.author.id), 0))
+               or bot.get_channel(DRAFT_CHANNEL_ID))
     if not channel:
         await ctx.send("❌ Couldn't find the draft channel — contact the commissioner.")
         return
@@ -1981,11 +2079,12 @@ async def cmd_wipelists(ctx):
         await ctx.send("❌ You don't have permission to use this command.")
         return
 
-    _drafted_this_session.clear()
+    _drafted_by_channel.clear()
     wiped = 0
     for user_data in _data.values():
-        if user_data.get("picks"):
+        if user_data.get("picks") or user_data.get('round_lists'):
             user_data["picks"] = []
+            user_data['round_lists'] = {}
             wiped += 1
     _save_data(_data)
     await ctx.send(f"✅ Cleared pick lists for **{wiped}** drafter{'s' if wiped != 1 else ''}.")
@@ -2003,13 +2102,13 @@ async def cmd_resetall(ctx):
 
     count = len(_data)
     _data.clear()
-    _drafted_this_session.clear()
+    _drafted_by_channel.clear()
     _save_data(_data)
     await ctx.send(f"✅ Full reset complete — removed **{count}** drafter record{'s' if count != 1 else ''} (picks, emojis, and settings).")
 
 
 @bot.command(name="clearpicks")
-async def cmd_clearpicks(ctx):
+async def cmd_clearpicks(ctx, *, text: str = ''):
     """!clearpicks — clear your entire pick list (keeps emoji/settings)."""
     if not _dm_only(ctx):
         await ctx.send("Please DM this command to me directly.")
@@ -2017,7 +2116,17 @@ async def cmd_clearpicks(ctx):
 
     uid = str(ctx.author.id)
     _ensure_user(uid)
+    if text.strip():
+        match = re.fullmatch(r'round\s+(10|[1-9])', text.strip(), re.I)
+        if not match:
+            await ctx.send('Use `!clearpicks` to clear all lists, or `!clearpicks round 5` for one round.')
+            return
+        _data[uid].get('round_lists', {}).pop(match[1], None)
+        _save_data(_data)
+        await ctx.send(f'✅ Round {match[1]} list cleared. Other lists are unchanged.')
+        return
     _data[uid]["picks"] = []
+    _data[uid]['round_lists'] = {}
     _save_data(_data)
     await ctx.send("✅ Pick list cleared.")
 
@@ -2075,6 +2184,8 @@ async def cmd_help(ctx):
         name="2️⃣  Build your list",
         value=(
             "`!setlist` — paste your full ranked list (one player per line)\n"
+            "`!setlist round 5` — save a separate list for Round 5; put players on the following lines\n"
+            "`!clearpicks round 5` — clear only that round's list\n"
             "`!addpick Player Name ['year] [$price]` — append one pick\n"
             "`!insertpick 1 Player Name` — insert at a specific position\n"
             "`!removepick 3` — remove pick at position 3\n"

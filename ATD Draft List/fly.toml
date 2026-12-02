@@ -7,6 +7,7 @@ primary_region = "ewr"
 [build]
 
 [env]
+  SPREADSHEET_ID = "1mMhFPnoye0hAObNyntMLv4IGBS5_6ZVGVCNpQDHndJ4"
   STATE_DIR = "/data"
   THEME_BRIDGE_URL = "http://atd-draft-theme-bot.internal:8081"
 
