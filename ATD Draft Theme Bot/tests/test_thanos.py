@@ -229,6 +229,24 @@ class ThanosTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(db.get_picks(self.id,self.a),['Player0'])
         message.add_reaction.assert_awaited_once_with('✅')
 
+    async def test_other_server_copy_of_own_logo_is_accepted(self):
+        from themes.thanos import own_logo
+        for registered in ('<:MIN:1>','<:Minn:1>','<:Timberwolves:1>','<:MinnesotaTimberwolves:1>'):
+            teams=[{'logo':registered},{'logo':'<:Knicks:2>'}]
+            for typed in ('<:MIN:999>','<:MIN~7:999>'):
+                self.assertTrue(own_logo(typed,0,teams),(typed,registered))
+                self.assertFalse(own_logo(typed,1,teams))
+        # Two versions of one team in the same draft still need the exact emoji.
+        teams=[{'logo':'<:MIN:1>'},{'logo':'<:Minn:2>'}]
+        self.assertTrue(own_logo('<:MIN:1>',0,teams))
+        self.assertFalse(own_logo('<:Minn:2>',0,teams))
+        self.assertFalse(own_logo('<:MIN:999>',0,teams))
+        state=self.ctx.state;state['teams'][0]['logo']='<:MIN:1>';self.ctx.save_state(state)
+        message,reply=await self.post(self.a,'1. <:MIN:999> Player0 $10')
+        self.assertEqual(reply,'')
+        self.assertEqual(db.get_picks(self.id,self.a),['Player0'])
+        message.add_reaction.assert_awaited_once_with('✅')
+
     async def test_unicode_team_emoji_is_accepted(self):
         state=self.ctx.state;state['teams'][0]['logo']='🦅';self.ctx.save_state(state)
         _,reply=await self.post(self.a,'1. 🦅 Player0 $10')
