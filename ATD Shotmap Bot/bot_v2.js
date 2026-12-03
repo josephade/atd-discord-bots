@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const Discord = require('discord.js');
 const { selectSeasons, canCache } = require('./seasons');
+const { findPlayer, suggestPlayers } = require('./players');
 
 // ─── Cache ────────────────────────────────────────────────────────────────────
 
@@ -100,28 +101,12 @@ async function generateShotmap(playerName, yearStart, yearEnd, modern = false, p
       throw new Error(`No players found for ${seasonLabel}${playoff ? ' (playoffs)' : ''}. Season may not have data.`);
 
     // ── 3. Find player ID ──
-    function norm(s) {
-      return (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
-    }
-    const target = norm(playerName);
-    let playerId = null, foundName = null;
-    for (const [id, name] of Object.entries(playerMap)) {
-      if (norm(name) === target) { playerId = id; foundName = name; break; }
-    }
-    if (!playerId) {
-      for (const [id, name] of Object.entries(playerMap)) {
-        if (norm(name).includes(target) || target.includes(norm(name))) {
-          playerId = id; foundName = name; break;
-        }
-      }
-    }
-    if (!playerId) {
-      const suggestions = Object.values(playerMap)
-        .filter(n => target.split(' ').some(p => p.length > 2 && norm(n).includes(p)))
-        .slice(0, 3).join(', ');
+    const match = findPlayer(playerMap, playerName);
+    if (!match) {
+      const suggestions = suggestPlayers(playerMap, playerName).join(', ');
       throw new Error(`Player "${playerName}" not found.${suggestions ? ` Did you mean: ${suggestions}?` : ''}`);
     }
+    const playerId = match.id, foundName = match.name;
     console.log(`Found: "${foundName}" (ID: ${playerId})`);
 
     // ── 4. POST to /shotmap through the browser ──
