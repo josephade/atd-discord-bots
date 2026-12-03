@@ -1,7 +1,7 @@
 'use strict';
 
 const BATCH_SIZE = 10;
-const SCREENS = ['welcome', 'username', 'vote', 'later', 'done', 'closed', 'my-votes-screen'];
+const SCREENS = ['welcome', 'username', 'vote', 'later', 'done', 'closed', 'my-votes-screen', 'review-screen', 'review-report'];
 
 const $ = (id) => document.getElementById(id);
 
@@ -103,6 +103,7 @@ function showUsername() {
     return;
   }
   show('username');
+  $('username-input').value = '';
   $('username-input').focus();
 }
 
@@ -139,6 +140,7 @@ async function loadCard(position) {
   try {
     const card = await api('GET', path);
     $('connection').hidden = true;
+    if (['add','remove','confirm'].includes(card.mode)) { renderReview(card); return; }
     if (card.done) {
       state.card = null;
       $('done-total').textContent = String(card.total);
@@ -156,6 +158,7 @@ async function loadCard(position) {
 function handleFailure(err, retry) {
   if (err.status === 401) {
     showUsername();
+    setText($('username-error'),err.message);
   } else if (err.status === 403) {
     state.votingOpen = false;
     show('closed');
@@ -230,10 +233,10 @@ function renderCard() {
   }
 }
 
-function renderPhoto(player) {
-  const photo = $('player-photo');
-  const fallback = $('photo-fallback');
-  const credit = $('photo-credit');
+function renderPhoto(player, prefix = '') {
+  const photo = $(prefix + 'player-photo');
+  const fallback = $(prefix + 'photo-fallback');
+  const credit = $(prefix + 'photo-credit');
   const info = player.photo;
 
   // Clear the last photo first, so it can't sit above the next player's name while loading.
@@ -335,7 +338,8 @@ async function saveAnswer(answerType, price) {
   } catch (err) {
     setBusy(false);
     setText($('save-status'), 'Not saved yet. Please try again.');
-    if (err.status === 401 || err.status === 403) {
+    if (err.status === 409) { await loadCard();
+    } else if (err.status === 401 || err.status === 403) {
       handleFailure(err);
     } else if (err.status === 400 || err.status === 429) {
       setText($('vote-error'), err.message);
@@ -561,6 +565,7 @@ async function submitEmail(event) {
 /* Start */
 
 function bindEvents() {
+  bindReviewVoting();
   const themeButton = $('theme-toggle');
   const updateTheme = () => {
     const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
@@ -646,11 +651,28 @@ async function start() {
     return;
   }
   state.votingOpen = me.voting_open;
+  if (me.session_deleted) {
+    try { localStorage.removeItem('tfm-voter-resume'); } catch (_) {}
+    state.link = null;
+    setText($('username-error'), '');
+    showUsername();
+    return;
+  }
+  if (me.ballot_mode && me.ballot_mode !== 'pricing') {
+    document.querySelector('.welcome-name').textContent = me.ballot_mode === 'confirm' ? 'Settle the price.' : me.ballot_mode === 'add' ? 'Who belongs on the ADP?' : 'Who should leave the ADP?';
+    document.querySelector('.welcome-sub').textContent = me.ballot_mode === 'confirm' ? 'Choose one of three prices for each player. Help settle the community’s valuation.' : 'Review the commissioner’s shortlist. Choose Yes, No or Not sure for each player.';
+    document.querySelector('.landing-facts').textContent = `${me.review_total} players · Your decisions · Save and return anytime`;
+    document.querySelector('.landing-note').textContent = 'Every saved decision counts. You can change your answers.';
+  }
   if (me.voter) {
+    if (me.needs_name_confirmation) {
+      showUsername();
+      return;
+    }
     rememberSession();
     $('closed-my-votes').hidden = false;
     // A returning voter skips the animation and goes straight to their next player.
-    if (state.votingOpen) {
+    if (state.votingOpen || me.ballot_mode !== 'pricing') {
       loadCard();
     } else {
       openMyVotes();
@@ -669,3 +691,106 @@ async function start() {
 }
 
 start();
+
+let reviewBallot=null, reviewPlayerId=null;
+function renderReview(data, selectedId) {
+  reviewBallot=data;state.votingOpen=data.voting_open;
+  if(!selectedId && data.total>0 && data.answered===data.total){renderReviewReport();return;}
+  const player=data.players.find(p=>p.id===selectedId)||data.players.find(p=>p.choice===null)||data.players[0];
+  reviewPlayerId=player?.id;
+  $('review-title').textContent=data.mode==='confirm'?'Players to confirm Price':data.mode==='add'?'Players to Add':'Players to Remove';
+  $('review-progress').textContent=`${data.answered} of ${data.total} reviewed${data.voting_open?'':' · Voting closed'}`;
+  $('review-progress-bar').max=data.total||1;$('review-progress-bar').value=data.answered;
+  $('review-question').textContent=data.mode==='confirm'?'Which price should this player have?':data.mode==='add'?'Should this player be added to the ADP?':'Should this player be removed from the ADP?';
+  $('review-player-name').textContent=player?.name||'No players to review';
+  $('review-back-report').hidden=data.answered!==data.total;
+  renderPhoto(player || {name:'',photo:null}, 'review-');
+  $('review-feedback').textContent=data.answered===data.total?'All done! Your decisions are saved. You can edit them below.':player?.choice!=null?`Your answer: ${reviewChoiceLabel(player.choice,data.mode)}`:'Choose an answer to save and continue.';
+  document.querySelectorAll('#review-choices button').forEach(b=>{b.disabled=!data.voting_open||!player;const index=[...b.parentElement.children].indexOf(b);b.textContent=data.mode==='confirm'?`$${player?.prices[index]??'—'}`:['Yes','No','Not sure'][index];b.dataset.price=data.mode==='confirm'?String(player?.prices[index]):'';b.setAttribute('aria-pressed',String(data.mode==='confirm'?Number(b.dataset.price)===player?.choice:b.dataset.choice===player?.choice));});
+  $('review-saved').replaceChildren();
+  for(const p of data.players) {const b=document.createElement('button');b.type='button';b.className='secondary';const name=document.createElement('span'),choice=document.createElement('b');name.textContent=p.name;choice.textContent=p.choice!=null?reviewChoiceLabel(p.choice,data.mode):'Not reviewed';b.append(name,choice);b.onclick=()=>renderReview(reviewBallot,p.id);$('review-saved').append(b);}
+  show('review-screen');
+}
+function reviewChoiceLabel(choice,mode){if(mode==='confirm')return `$${choice}`;return {yes:'Yes',no:'No',unsure:'Not sure'}[choice];}
+function bindReviewVoting() {
+  $('review-open-report').addEventListener('click',renderReviewReport);
+  $('review-back-report').addEventListener('click',renderReviewReport);
+  $('review-report-search').addEventListener('input',renderReviewReportRows);
+  $('review-report-sort').addEventListener('change',renderReviewReportRows);
+  $('review-report-later').addEventListener('click',openLater);
+  $('review-report-continue').addEventListener('click',()=>{const next=reviewBallot.players.find(p=>p.choice===null);if(next)renderReview(reviewBallot,next.id);});
+  $('review-later').addEventListener('click',openLater);
+  $('review-next').addEventListener('click',()=>renderReview(reviewBallot));
+  document.querySelectorAll('#review-choices button').forEach(button=>button.addEventListener('click',async()=>{
+    if(state.saving||!reviewPlayerId)return;state.saving=true;
+    document.querySelectorAll('#review-choices button').forEach(b=>b.disabled=true);
+    try {const data=await api('PUT',`/api/review/votes/${reviewPlayerId}`,reviewBallot.mode==='confirm'?{price:Number(button.dataset.price)}:{choice:button.dataset.choice});renderReview(data);}
+    catch(err){if(err.status===409)await loadCard();else if(err.status===401){showUsername();setText($('username-error'),err.message);}else{$('review-feedback').textContent=err.message;document.querySelectorAll('#review-choices button').forEach(b=>b.disabled=err.status===403);}}
+    finally{state.saving=false;}
+  }));
+}
+
+function renderReviewReport() {
+  if(!reviewBallot)return;
+  const data=reviewBallot, complete=data.answered===data.total;
+  $('review-report').classList.toggle('price-playbook',data.mode==='confirm');
+  window.PriceReviewShare.render(data);
+  $('review-report-title').textContent=data.mode==='confirm'?'Your price review':data.mode==='add'?'Your Players to Add report':'Your Players to Remove report';
+  $('review-report-status').textContent=`${data.answered} of ${data.total} reviewed · ${data.voting_open?'Your choices are saved. You can edit any player below.':'Voting is closed. Your saved choices are shown below.'}`;
+  $('review-report-continue').hidden=complete||!data.voting_open;
+  $('review-report-sort').querySelector('[value="highest"]').hidden=data.mode!=='confirm';
+  $('review-report-sort').querySelector('[value="lowest"]').hidden=data.mode!=='confirm';
+  if(data.mode!=='confirm'&&['highest','lowest'].includes($('review-report-sort').value))$('review-report-sort').value='original';
+  const stats=[['Reviewed',`${data.answered}/${data.total}`]];
+  if(data.mode==='confirm') {
+    const prices=data.players.filter(p=>p.choice!==null).map(p=>p.choice);
+    stats.push(['Highest price',prices.length?`$${Math.max(...prices)}`:'—'],['Lowest price',prices.length?`$${Math.min(...prices)}`:'—']);
+  } else for(const choice of ['yes','no','unsure'])stats.push([reviewChoiceLabel(choice,data.mode),String(data.players.filter(p=>p.choice===choice).length)]);
+  $('review-report-metrics').classList.toggle('three-metrics',stats.length===3);
+  $('review-report-metrics').replaceChildren(...stats.map(([label,value])=>{const card=document.createElement('div');card.className='review-report-metric';const caption=document.createElement('span'),number=document.createElement('b');caption.textContent=label;number.textContent=value;card.append(caption,number);return card;}));
+  renderReviewReportRows();show('review-report');
+}
+function renderReviewReportRows() {
+  if(!reviewBallot)return;
+  const data=reviewBallot,query=$('review-report-search').value.trim().toLowerCase(),sort=$('review-report-sort').value;
+  const players=data.players.filter(p=>p.name.toLowerCase().includes(query));
+  if(sort==='name')players.sort((a,b)=>a.name.localeCompare(b.name));
+  if(sort==='highest'||sort==='lowest')players.sort((a,b)=>a.choice===null?b.choice===null?0:1:b.choice===null?-1:(sort==='highest'?b.choice-a.choice:a.choice-b.choice)||a.name.localeCompare(b.name));
+  $('review-report-count').textContent=`${players.length} of ${data.total} players`;
+  $('review-report-rows').replaceChildren();
+  for(const [index,player] of players.entries()) {
+    const row=document.createElement('div');row.className='review-report-row';
+    row.dataset.rank=String(index+1).padStart(2,'0');
+    const identity=document.createElement('div'),name=document.createElement('b');name.textContent=player.name;identity.append(name);
+    if(data.mode==='confirm'){const options=document.createElement('small');options.textContent=`Options: ${player.prices.map(v=>`$${v}`).join(' · ')}`;identity.append(options);}
+    const choice=document.createElement('strong');choice.className='review-report-choice';choice.textContent=player.choice===null?'Not reviewed':reviewChoiceLabel(player.choice,data.mode);
+    const edit=document.createElement('button');edit.type='button';edit.className='secondary';edit.textContent=data.voting_open?'Edit':'View';edit.setAttribute('aria-label',`${edit.textContent} ${player.name}`);edit.onclick=()=>renderReview(reviewBallot,player.id);
+    row.append(identity,choice,edit);$('review-report-rows').append(row);
+  }
+  if(!players.length)$('review-report-rows').textContent='No players match your search.';
+}
+
+async function checkVotingMode() {
+  if (document.hidden || !$('username').hidden) return;
+  try {
+    const me = await api('GET', '/api/me');
+    if (me.session_deleted) {
+      try { localStorage.removeItem('tfm-voter-resume'); } catch (_) {}
+      state.votingOpen = me.voting_open;
+      state.card = null;
+      state.link = null;
+      showUsername();
+      setText($('username-error'), '');
+      return;
+    }
+    if (me.needs_name_confirmation) {
+      state.votingOpen = me.voting_open;
+      state.card = null;
+      showUsername();
+      setText($('username-error'), 'Voting mode changed. Enter your Discord username again to continue.');
+    }
+  } catch (_) { /* Keep the current screen during temporary connection failures. */ }
+}
+setInterval(checkVotingMode, 15000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVotingMode(); });
+window.addEventListener('focus', checkVotingMode);

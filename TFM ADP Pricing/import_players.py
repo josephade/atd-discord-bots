@@ -10,7 +10,7 @@ import os
 import sys
 import urllib.request
 
-SHEET_ID = '1CQyO93HKc5VlXsqS48dnPlkac153TDDoUsiqyhJwwOI'
+SHEET_ID = '1mMhFPnoye0hAObNyntMLv4IGBS5_6ZVGVCNpQDHndJ4'
 SHEET_GID = '1913792129'
 CSV_URL = f'https://docs.google.com/spreadsheets/d/{SHEET_ID}/export?format=csv&gid={SHEET_GID}'
 OUTPUT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'players.json')

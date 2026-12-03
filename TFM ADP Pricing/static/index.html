@@ -179,7 +179,7 @@
   </main>
 </section>
 
-<section id="later" class="screen panel-screen" hidden>
+<section id="review-screen" class="screen" hidden><main class="review-main"><p class="eyebrow">TFM · COMMUNITY ADP REVIEW</p><h1 id="review-title"></h1><p id="review-progress" class="fine"></p><progress id="review-progress-bar" max="1" value="0"></progress><button id="review-back-report" type="button" class="secondary" hidden>&larr; Back to summary report</button><div class="review-player-card"><div class="review-player-heading"><div class="review-photo-frame"><span id="review-photo-fallback" class="review-photo-fallback" aria-hidden="true">??</span><img id="review-player-photo" alt="" hidden><a id="review-photo-credit" target="_blank" rel="noopener" hidden>Photo credit</a></div><div><p id="review-question"></p><h2 id="review-player-name"></h2></div></div><div id="review-choices" class="review-choices"><button type="button" class="primary" data-choice="yes">Yes</button><button type="button" class="secondary" data-choice="no">No</button><button type="button" class="secondary" data-choice="unsure">Not sure</button></div><p id="review-feedback" role="status"></p><button id="review-next" type="button" class="ghost">Next unanswered player →</button></div><button id="review-later" type="button" class="secondary">Continue later / Resume link</button><button id="review-open-report" type="button" class="secondary">View my summary report</button><h2>Your decisions</h2><p class="fine">Select any player to edit your answer.</p><div id="review-saved" class="review-saved"></div></main></section><section id="review-report" class="screen" hidden><main class="review-main"><p class="eyebrow">TFM &middot; YOUR REVIEW SUMMARY</p><h1 id="review-report-title"></h1><p id="review-report-status" class="fine" role="status"></p><div id="review-report-metrics" class="review-report-metrics"></div><div class="review-report-actions"><button id="review-report-continue" type="button" class="primary">Continue reviewing</button><button id="review-report-later" type="button" class="secondary">Save my resume link</button></div><div class="review-report-filters"><input id="review-report-search" type="search" placeholder="Find a player" aria-label="Find a reviewed player"><select id="review-report-sort" aria-label="Sort reviewed players"><option value="original">Original order</option><option value="name">Player name A?Z</option><option value="highest">Highest price first</option><option value="lowest">Lowest price first</option></select></div><p id="review-report-count" class="fine"></p><div id="review-report-rows" class="review-report-rows"></div></main></section><section id="later" class="screen panel-screen" hidden>
   <div class="panel">
     <h1>Continue Later</h1>
     <p>Your votes are already saved and counted. Use this link to pick up where you left off.</p>
@@ -243,6 +243,7 @@
   </div>
 </div>
 
+<script src="/static/review-share.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

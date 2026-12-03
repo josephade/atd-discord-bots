@@ -2,11 +2,15 @@
 import asyncio
 import csv
 import hmac
+import hashlib
 import io
 import json
 import logging
 import os
+import re
+import secrets
 import time
+import unicodedata
 
 from aiohttp import web
 
@@ -15,6 +19,7 @@ import pricing
 import results
 import security
 import sheets_export
+import review_sheets
 from config import load_settings
 from store import Store, utc_now
 
@@ -24,6 +29,8 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, 'static')
 PLAYERS_FILE = os.path.join(BASE_DIR, 'players.json')
 PHOTOS_FILE = os.path.join(BASE_DIR, 'player_photos.json')
+REVIEW_PLAYERS_FILE = os.path.join(BASE_DIR, 'review_players.json')
+BALLOT_MODES = {'pricing', 'add', 'remove', 'confirm'}
 
 SESSION_COOKIE = 'tfm_session'
 ADMIN_COOKIE = 'tfm_admin'
@@ -50,6 +57,9 @@ EMAIL_SENDER = web.AppKey('email_sender', object)
 SHEETS_EXPORTER = web.AppKey('sheets_exporter', object)
 EXPORT_LOCK = web.AppKey('export_lock', asyncio.Lock)
 PHOTOS = web.AppKey('photos', dict)
+SHEETS_SYNC_EVENT = web.AppKey('sheets_sync_event', asyncio.Event)
+SHEETS_SYNC_INTERVAL = 30
+REVIEW_SHEETS_EXPORTER = web.AppKey('review_sheets_exporter', object)
 
 
 class ApiError(Exception):
@@ -140,6 +150,25 @@ def require_voter(request):
     return voter
 
 
+def needs_name_confirmation(request):
+    return request.cookies.get('tfm_ballot_revision', 'initial') != request.app[STORE].get_setting('ballot_revision', 'initial')
+
+
+def require_ballot_voter(request):
+    voter = require_voter(request)
+    if request.app[STORE].review_removed(voter['id'],request.app[STORE].ballot_mode()):
+        raise ApiError(401, 'Enter your Discord username to start a new review.')
+    if needs_name_confirmation(request):
+        raise ApiError(401, 'Voting mode changed. Enter your Discord username again to continue.')
+    return voter
+
+
+def confirm_ballot_name(response, request):
+    response.set_cookie('tfm_ballot_revision', request.app[STORE].get_setting('ballot_revision', 'initial'),
+                        max_age=VOTER_COOKIE_SECONDS, path='/', httponly=True,
+                        secure=request.app[SETTINGS].cookie_secure, samesite='Lax')
+
+
 def set_session_cookie(response, request, voter_id):
     settings = request.app[SETTINGS]
     response.set_cookie(
@@ -202,9 +231,16 @@ async def open_resume_link(request):
 async def get_me(request):
     store = request.app[STORE]
     voter = current_voter(request)
+    session_deleted = bool(request.cookies.get(SESSION_COOKIE)) and (voter is None or store.review_removed(voter['id'],store.ballot_mode()))
+    if session_deleted:
+        voter = None
     return web.json_response(dict(
         voting_open=store.voting_open(),
+        ballot_mode=store.ballot_mode(),
+        review_total=len(store.review_candidates(store.ballot_mode())) if store.ballot_mode() != 'pricing' else 0,
         voter=voter_payload(store, voter) if voter else None,
+        needs_name_confirmation=bool(voter) and needs_name_confirmation(request),
+        session_deleted=session_deleted,
     ))
 
 
@@ -217,12 +253,16 @@ async def create_session(request):
     if username is None:
         raise ApiError(400, 'Enter a Discord username from 2 to 32 characters.')
     existing = current_voter(request)
-    if existing and existing['discord_username'].casefold() == username.casefold():
+    matching = [v for v in store.mode_voters(store.ballot_mode()) if v['discord_username'].casefold()==username.casefold()]
+    same_session = existing and existing['discord_username'].casefold()==username.casefold() and not store.review_removed(existing['id'],store.ballot_mode())
+    if any(not same_session or v['id']!=existing['id'] for v in matching):
+        raise ApiError(409, 'That username already has a voting session. Use your private resume link to return to it. If you lost the link, ask the commissioner to recover your existing session. No new session was created.')
+    if same_session:
+        store.join_mode(existing['id'], store.ballot_mode())
         response = web.json_response({'voter': voter_payload(store, existing)})
         set_session_cookie(response, request, existing['id'])
+        confirm_ballot_name(response, request)
         return response
-    if any(v['discord_username'].casefold() == username.casefold() for v in store.voters()):
-        raise ApiError(409, 'That username already has a voting session. Use your private resume link to return to it. If you lost the link, ask the commissioner to recover your existing session. No new session was created.')
     ip = client_ip(request)
     if not request.app[LIMITER].allow(f'voter:{ip}', NEW_VOTER_LIMIT, NEW_VOTER_WINDOW):
         raise ApiError(429, 'Too many new voters from this network. Try again later.')
@@ -234,12 +274,15 @@ async def create_session(request):
     )
     response = web.json_response({'voter': voter_payload(store, voter)})
     set_session_cookie(response, request, voter['id'])
+    confirm_ballot_name(response, request)
     return response
 
 
 async def get_card(request):
     store = request.app[STORE]
-    voter = require_voter(request)
+    voter = require_ballot_voter(request)
+    if store.ballot_mode() != 'pricing':
+        return web.json_response(review_ballot(request.app, voter))
     order = json.loads(voter['player_order'])
     answers = store.answers_for(voter['id'])
     raw_position = request.query.get('position')
@@ -262,7 +305,7 @@ async def get_card(request):
         position=position,
         answered=len(answers),
         total=len(order),
-        player=dict(id=player['id'], name=player['name'], current_price=player['current_price'], photo=request.app[PHOTOS].get(player['name'])),
+        player=dict(id=player['id'], name=player['name'], current_price=player['current_price'], photo=photo_for(request.app[PHOTOS],player['name'])),
         options=pricing.options_for(player['current_price']),
         answer=answer_payload(answers.get(player['id'])),
         other_max=pricing.OTHER_MAX,
@@ -300,8 +343,10 @@ def voter_report(store, voter):
 
 async def put_vote(request):
     store = request.app[STORE]
-    voter = require_voter(request)
+    voter = require_ballot_voter(request)
     require_open(request)
+    if store.ballot_mode() != 'pricing':
+        raise ApiError(409, 'The commissioner changed the voting mode. Reload to continue.')
     if not request.app[LIMITER].allow(f"vote:{voter['id']}", VOTE_LIMIT, VOTE_WINDOW):
         raise ApiError(429, 'Slow down a little, then try again.')
     player_id = int_param(request, 'player_id')
@@ -324,10 +369,52 @@ async def put_vote(request):
         raise ApiError(400, 'That answer is not valid.')
 
     store.save_vote(voter['id'], player_id, answer_type, price)
+    request.app[SHEETS_SYNC_EVENT].set()
     return web.json_response(dict(
         answered=store.answered_count(voter['id']),
         total=store.player_count(),
     ))
+
+
+def review_ballot(app, voter):
+    store = app[STORE]
+    mode = store.ballot_mode()
+    answers = store.confirm_answers(voter['id']) if mode == 'confirm' else store.review_answers(voter['id'])
+    players = [dict(id=p['id'], name=p['name'], choice=answers.get(p['id']), photo=photo_for(app[PHOTOS],p['name']))
+               for p in store.review_candidates(mode)]
+    if mode == 'confirm':
+        for player, candidate in zip(players, store.review_candidates(mode)):
+            player['prices'] = candidate['prices']
+    return dict(mode=mode, username=voter['discord_username'], voting_open=store.voting_open(), players=players, total=len(players),
+                answered=sum(p['choice'] is not None for p in players))
+
+
+async def put_review_vote(request):
+    voter = require_ballot_voter(request)
+    require_open(request)
+    store = request.app[STORE]
+    mode = store.ballot_mode()
+    candidate_id = int_param(request, 'candidate_id')
+    if mode == 'pricing' or candidate_id not in {p['id'] for p in store.review_candidates(mode)}:
+        raise ApiError(409, 'This player is outside the current review. Reload to continue.')
+    if not request.app[LIMITER].allow(f"review:{voter['id']}", VOTE_LIMIT, VOTE_WINDOW):
+        raise ApiError(429, 'Slow down a little, then try again.')
+    body = await read_json(request)
+    if mode == 'confirm':
+        candidate = next(p for p in store.review_candidates(mode) if p['id']==candidate_id)
+        price = body.get('price')
+        if type(price) is not int or price not in candidate['prices']:
+            raise ApiError(400, 'Choose one of the three listed prices.')
+        store.save_confirm_vote(voter['id'], candidate_id, price)
+        request.app[SHEETS_SYNC_EVENT].set()
+        return web.json_response(review_ballot(request.app, voter))
+    if not isinstance(body.get('choice'), str) or body['choice'] not in {'yes', 'no', 'unsure'}:
+        raise ApiError(400, 'Choose Yes, No, or Not sure.')
+    store.save_review_vote(voter['id'], candidate_id, body['choice'])
+    request.app[SHEETS_SYNC_EVENT].set()
+    return web.json_response(review_ballot(request.app, voter))
+
+
 
 
 async def get_resume_link(request):
@@ -381,6 +468,96 @@ def require_admin(handler):
     return wrapped
 
 
+@require_admin
+async def admin_reviews(request):
+    store = request.app[STORE]
+    return web.json_response(dict(mode=store.ballot_mode(), voting_open=store.voting_open(),
+                                  add=store.review_results('add'), remove=store.review_results('remove'),
+                                  confirm=confirm_dashboard(store)['players'],
+                                  confirm_drafts=[dict(id=p['id'],name=p['name'],prices=p['prices']) for p in store.confirm_drafts()]))
+
+
+@require_admin
+async def admin_set_ballot_mode(request):
+    body = await read_json(request)
+    mode = body.get('mode')
+    if not isinstance(mode, str) or mode not in BALLOT_MODES:
+        raise ApiError(400, 'Choose Pricing, Players to Add, Players to Remove, or Players to confirm Price.')
+    store = request.app[STORE]
+    if mode != 'pricing' and not store.review_candidates(mode):
+        raise ApiError(409, 'Save at least one player to that review list first.')
+    if mode != store.ballot_mode():
+        with store.db:
+            store.db.execute("INSERT INTO settings(key,value) VALUES('ballot_revision',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (secrets.token_hex(16),))
+            store.db.execute("INSERT INTO settings(key,value) VALUES('ballot_mode',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (mode,))
+    store.log_action('ballot_mode', mode)
+    return web.json_response({'mode': mode})
+
+
+@require_admin
+async def admin_set_review_players(request):
+    kind = request.match_info['kind']
+    if kind not in {'add', 'remove'}:
+        raise ApiError(404, 'That review list does not exist.')
+    body = await read_json(request)
+    players = body.get('players')
+    if not isinstance(players, list) or len(players) > 500:
+        raise ApiError(400, 'Enter up to 500 player names, one per line.')
+    names = []
+    seen = {}
+    submitted_count = 0
+    for line, name in enumerate(players, 1):
+        if not isinstance(name, str):
+            raise ApiError(400, 'Each player must have a name.')
+        cleaned = ' '.join(re.sub(r'^\s*\d+[.)]\s*', '', name).split())
+        if not cleaned:
+            continue
+        if len(cleaned) > 80:
+            raise ApiError(400, 'Player names must be 80 characters or fewer.')
+        submitted_count += 1
+        if cleaned.casefold() not in seen:
+            names.append(cleaned)
+            seen[cleaned.casefold()] = {'name':cleaned,'count':0,'lines':[]}
+        seen[cleaned.casefold()]['count'] += 1
+        seen[cleaned.casefold()]['lines'].append(line)
+    store = request.app[STORE]
+    if not names and store.ballot_mode() == kind:
+        raise ApiError(409, 'Switch voting mode before emptying the active list.')
+    store.replace_review_candidates(kind, names)
+    store.log_action('review_players', kind)
+    return web.json_response({'players': store.review_results(kind),'count':len(names),
+                              'submitted_count':submitted_count,
+                              'duplicates':[item for item in seen.values() if item['count']>1]})
+
+
+@require_admin
+async def admin_set_confirm_players(request):
+    store = request.app[STORE]
+    body = await read_json(request)
+    players = body.get('players')
+    if not isinstance(players, list) or len(players)>500:
+        raise ApiError(400, 'Enter up to 500 players, each with exactly three price options.')
+    cleaned, seen = [], set()
+    for player in players:
+        if not isinstance(player, dict) or not isinstance(player.get('name'), str):
+            raise ApiError(400, 'Every player needs a name and three prices.')
+        name=' '.join(player['name'].split())
+        prices=player.get('prices')
+        if not name or len(name)>80 or name.casefold() in seen:
+            raise ApiError(400, 'Use a unique player name of 1–80 characters on each row.')
+        if not isinstance(prices,list) or len(prices)>3 or any(type(v) is not int or not 0<=v<=100 for v in prices) or len(set(prices))!=len(prices):
+            raise ApiError(400, f'{name}: enter up to three different whole-dollar prices from $0 to $100. All three are required before voting.')
+        old=store.db.execute('SELECT * FROM confirm_candidates WHERE name_key=?',(name.casefold(),)).fetchone()
+        if old and sorted(json.loads(old['prices_json']))!=sorted(prices) and store.db.execute('SELECT 1 FROM confirm_votes WHERE candidate_id=? LIMIT 1',(old['id'],)).fetchone():
+            raise ApiError(409, f'{name} already has votes. Its price options cannot be changed during this review.')
+        cleaned.append(dict(name=name,prices=sorted(prices)));seen.add(name.casefold())
+    if not any(len(p['prices'])==3 for p in cleaned) and store.ballot_mode()=='confirm':
+        raise ApiError(409,'Keep at least one player with three prices, or switch voting mode first. Unpriced players can be saved as drafts.')
+    store.replace_confirm_candidates(cleaned)
+    store.log_action('confirm_players',str(len(cleaned)))
+    return web.json_response({'players':confirm_dashboard(store)['players']})
+
+
 async def admin_login(request):
     settings = request.app[SETTINGS]
     limiter = request.app[LIMITER]
@@ -422,7 +599,7 @@ async def admin_logout(request):
 
 def results_snapshot(store):
     players = store.players()
-    voters = store.voters()
+    voters = store.mode_voters('pricing')
     all_votes = store.all_votes()
     active = store.active_votes()
     rows = results.player_rows(players, active)
@@ -435,11 +612,52 @@ def results_snapshot(store):
     )
 
 
+def confirm_dashboard(store):
+    votes = store.confirm_votes()
+    players = []
+    for p in store.review_candidates('confirm'):
+        counts = [sum(v['candidate_id']==p['id'] and v['price']==price for v in votes) for price in p['prices']]
+        highest = max(counts)
+        players.append(dict(id=p['id'],name=p['name'],prices=p['prices'],counts=counts,total=sum(counts),
+                            leaders=[price for price,count in zip(p['prices'],counts) if highest and count==highest]))
+    voters=[]
+    for voter in store.mode_voters('confirm'):
+        answers=[v for v in votes if v['voter_id']==voter['id']]
+        voters.append(dict(id=voter['id'],username=voter['discord_username'],answered=len(answers),total=len(players),
+            finished=bool(players) and len(answers)==len(players),
+            last_seen_at=max((v['updated_at'] for v in answers),default=voter['created_at'])))
+    return dict(mode='confirm',players=players,voters=voters,total_players=len(players),total_voters=len(voters),
+        total_votes=len(votes),finished_voters=sum(v['finished'] for v in voters),
+        average_completion=round(sum(v['answered']/len(players)*100 for v in voters)/len(voters),1) if voters and players else 0,
+        recent_answers=sorted(votes,key=lambda v:v['updated_at'],reverse=True)[:10])
+
+
+def review_dashboard(store, mode):
+    if mode == 'confirm':
+        return confirm_dashboard(store)
+    players = store.review_results(mode)
+    votes = [dict(v) for v in store.mode_review_votes(mode)]
+    rows = []
+    for voter in store.mode_voters(mode):
+        answers = [v for v in votes if v['voter_id'] == voter['id']]
+        rows.append(dict(id=voter['id'], username=voter['discord_username'], answered=len(answers), total=len(players),
+            finished=bool(players) and len(answers)==len(players),
+            yes=sum(v['choice']=='yes' for v in answers), no=sum(v['choice']=='no' for v in answers),
+            unsure=sum(v['choice']=='unsure' for v in answers),
+            last_seen_at=max((v['updated_at'] for v in answers), default=voter['created_at'])))
+    return dict(mode=mode, players=players, voters=rows, total_players=len(players), total_voters=len(rows),
+        total_votes=len(votes), finished_voters=sum(v['finished'] for v in rows),
+        average_completion=round(sum(v['answered']/len(players)*100 for v in rows)/len(rows),1) if rows and players else 0,
+        yes=sum(v['choice']=='yes' for v in votes), no=sum(v['choice']=='no' for v in votes),
+        unsure=sum(v['choice']=='unsure' for v in votes),
+        recent_answers=sorted(votes, key=lambda v:v['updated_at'], reverse=True)[:10])
+
+
 @require_admin
 async def admin_players(request):
     store = request.app[STORE]
     snapshot = results_snapshot(store)
-    dashboard = results.dashboard(store.players(), store.voters(), store.all_votes(), store.active_votes(),
+    dashboard = results.dashboard(store.players(), store.mode_voters('pricing'), store.all_votes(), store.active_votes(),
                                   snapshot['players'], snapshot['voters'])
     recent_actions = [dict(row) for row in store.db.execute(
         'SELECT action,target,created_at FROM admin_actions ORDER BY id DESC LIMIT 6')]
@@ -448,6 +666,8 @@ async def admin_players(request):
         generated_at=utc_now(), dashboard=dashboard, recent_actions=recent_actions,
         last_export=dict(export_row) if export_row else None,
         voting_open=store.voting_open(),
+        ballot_mode=store.ballot_mode(),
+        review_dashboard=review_dashboard(store, store.ballot_mode()) if store.ballot_mode() != 'pricing' else None,
         overview=snapshot['overview'],
         players=snapshot['players'],
         combined_adp=results.combined_adp(snapshot['players'], store.active_votes()),
@@ -455,6 +675,8 @@ async def admin_players(request):
         fewest_votes=snapshot['fewest_votes'],
         email_ready=emailer.email_configured(request.app[SETTINGS]),
         sheets_ready=sheets_export.configured(request.app[SETTINGS]),
+        sheets_sync=sheets_sync_status(request.app),
+        review_sheets_sync=review_sync_status(request.app,store.ballot_mode()) if store.ballot_mode()!='pricing' else None,
     ))
 
 
@@ -483,7 +705,36 @@ async def admin_player_detail(request):
 @require_admin
 async def admin_voters(request):
     store = request.app[STORE]
-    return web.json_response({'voters': results.voter_rows(store.players(), store.voters(), store.all_votes())})
+    mode = store.ballot_mode()
+    rows = review_dashboard(store, mode)['voters'] if mode != 'pricing' else results.voter_rows(store.players(), store.mode_voters(mode), store.all_votes())
+    return web.json_response({'voters': rows, 'ballot_mode': mode, 'removed_voters':store.removed_review_voters(mode) if mode!='pricing' else []})
+
+
+@require_admin
+async def admin_remove_review_voter(request):
+    store=request.app[STORE];mode=request.match_info['kind'];uid=int_param(request,'voter_id')
+    if mode not in {'add','remove','confirm'} or mode!=store.ballot_mode():
+        raise ApiError(409,'The voting mode changed. Refresh the voter list before deleting anyone.')
+    reason=await read_reason(request)
+    if uid not in {v['id'] for v in store.mode_voters(mode)}:
+        raise ApiError(409,'This voter is already removed or has not joined this review.')
+    store.remove_review_voter(uid,mode,reason)
+    store.log_action('remove_review_voter',f'{mode}:{uid}')
+    return web.json_response({'removed':True,'mode':mode})
+
+
+@require_admin
+async def admin_restore_review_voter(request):
+    store=request.app[STORE];mode=request.match_info['kind'];uid=int_param(request,'voter_id')
+    if mode not in {'add','remove','confirm'} or mode!=store.ballot_mode():
+        raise ApiError(409,'The voting mode changed. Refresh the voter list before restoring anyone.')
+    voter=store.voter(uid)
+    if voter and any(v['id']!=uid and v['discord_username'].casefold()==voter['discord_username'].casefold() for v in store.mode_voters(mode)):
+        raise ApiError(409,'An active voter already uses this name in this review. Remove the newer entry before restoring this one.')
+    if voter is None or not store.restore_review_voter(uid,mode):
+        raise ApiError(409,'This voter is not available to restore in the selected review.')
+    store.log_action('restore_review_voter',f'{mode}:{uid}')
+    return web.json_response({'restored':True,'mode':mode})
 
 
 @require_admin
@@ -509,6 +760,13 @@ async def admin_voter_detail(request):
     voter = store.voter(int_param(request, 'voter_id'))
     if voter is None:
         raise ApiError(404, 'That voter was not found.')
+    if store.ballot_mode() != 'pricing':
+        mode = store.ballot_mode()
+        if voter['id'] not in {v['id'] for v in store.mode_voters(mode)}:
+            raise ApiError(404, 'This voter has not joined the selected review.')
+        answers = store.confirm_answers(voter['id']) if mode=='confirm' else store.review_answers(voter['id'])
+        return web.json_response(dict(mode=mode, voter=dict(id=voter['id'], username=voter['discord_username']),
+            decisions=[dict(player=p['name'], choice=answers.get(p['id'])) for p in store.review_candidates(mode)]))
     return web.json_response(dict(
         voter=dict(id=voter['id'], username=voter['discord_username']),
         votes=[dict(
@@ -539,6 +797,7 @@ async def admin_delete_vote(request):
     batch_id = request.app[STORE].delete_vote(int_param(request, 'vote_id'), reason)
     if batch_id is None:
         raise ApiError(409, 'That vote is already deleted or does not exist.')
+    request.app[SHEETS_SYNC_EVENT].set()
     return web.json_response({'batch_id': batch_id})
 
 
@@ -548,6 +807,7 @@ async def admin_delete_voter_votes(request):
     batch_id = request.app[STORE].delete_voter_votes(int_param(request, 'voter_id'), reason)
     if batch_id is None:
         raise ApiError(409, 'That voter has no votes left to delete.')
+    request.app[SHEETS_SYNC_EVENT].set()
     return web.json_response({'batch_id': batch_id})
 
 
@@ -557,6 +817,7 @@ async def admin_delete_voter(request):
     batch_id = request.app[STORE].delete_voter(int_param(request, 'voter_id'), reason)
     if batch_id is None:
         raise ApiError(409, 'That voter session was already deleted or does not exist.')
+    request.app[SHEETS_SYNC_EVENT].set()
     return web.json_response({'batch_id': batch_id})
 
 
@@ -583,6 +844,7 @@ async def admin_restore_batch(request):
         raise ApiError(409, str(exc))
     if restored is None:
         raise ApiError(409, 'That batch was already restored or does not exist.')
+    request.app[SHEETS_SYNC_EVENT].set()
     return web.json_response({'restored': restored})
 
 
@@ -634,29 +896,157 @@ async def admin_export_csv(request):
     )
 
 
-@require_admin
-async def admin_export_sheets(request):
-    store = request.app[STORE]
-    settings = request.app[SETTINGS]
-    if not sheets_export.configured(settings) and request.app[SHEETS_EXPORTER] is sheets_export.export_to_sheets:
-        raise ApiError(503, 'The Google Sheets export has not been set up yet.')
-    lock = request.app[EXPORT_LOCK]
-    if lock.locked():
-        raise ApiError(409, 'An export is already running.')
-    async with lock:
+def sheets_sync_status(app):
+    store, settings = app[STORE], app[SETTINGS]
+    return dict(enabled=store.get_setting('sheets_auto_sync', '1') == '1',
+                last_synced_at=store.get_setting('sheets_last_synced_at'),
+                error=store.get_setting('sheets_sync_error', ''),
+                syncing=app[EXPORT_LOCK].locked(),
+                url=(store.get_setting('sheets_last_url') if store.get_setting('sheets_url_destination') == settings.export_spreadsheet_id else None)
+                    or (f'https://docs.google.com/spreadsheets/d/{settings.export_spreadsheet_id}/edit' if settings.export_spreadsheet_id else None))
+
+
+def review_sync_status(app, mode):
+    store,settings=app[STORE],app[SETTINGS];prefix=f'review_sheets_{mode}_'
+    destination=store.get_setting(prefix+'destination')
+    return dict(enabled=store.get_setting('review_sheets_auto_sync','1')=='1',
+        last_synced_at=store.get_setting(prefix+'last_synced_at'),error=store.get_setting(prefix+'error',''),
+        url=store.get_setting(prefix+'url') if destination==settings.export_spreadsheet_id else None,
+        syncing=app[EXPORT_LOCK].locked())
+
+
+async def sync_review_sheets(app, *, force=False, mode=None):
+    store,settings=app[STORE],app[SETTINGS]
+    async with app[EXPORT_LOCK]:
+        tabs=review_sheets.build_tabs(store);changed={};fingerprints={}
+        for name,tab in tabs.items():
+            if mode and tab['mode']!=mode:continue
+            key=tab['mode'];prefix=f'review_sheets_{key}_'
+            fingerprint=hashlib.sha256(json.dumps([review_sheets.FORMAT_VERSION,settings.export_spreadsheet_id,tab],sort_keys=True).encode()).hexdigest()
+            if force or fingerprint!=store.get_setting(prefix+'snapshot') or store.get_setting(prefix+'error') or not store.get_setting(prefix+'url'):
+                fingerprints[key]=fingerprint;changed[name]=tab
+        if not changed:return {key:review_sync_status(app,key)['url'] for key in review_sheets.MODE_TABS}
+        now=utc_now()
+        for tab in changed.values():tab['values'][0][3]=now
+        try:
+            urls=await asyncio.to_thread(app[REVIEW_SHEETS_EXPORTER],settings,changed)
+        except asyncio.CancelledError:raise
+        except Exception:
+            for tab in changed.values():store.set_setting(f"review_sheets_{tab['mode']}_error",'Google Sheets update failed. Automatic sync will retry.')
+            raise
+        for key,fingerprint in fingerprints.items():
+            prefix=f'review_sheets_{key}_'
+            store.set_setting(prefix+'snapshot',fingerprint);store.set_setting(prefix+'url',urls[key])
+            store.set_setting(prefix+'last_synced_at',now);store.set_setting(prefix+'destination',settings.export_spreadsheet_id);store.set_setting(prefix+'error','')
+        store.log_action('export_review_sheets',','.join(fingerprints))
+        return urls
+
+
+async def sync_sheets(app, *, force=False):
+    store, settings = app[STORE], app[SETTINGS]
+    async with app[EXPORT_LOCK]:
         snapshot = results_snapshot(store)
         tabs = sheets_export.build_tabs(
-            snapshot['players'], snapshot['gaps'], export_vote_rows(store), snapshot['voters'], utc_now()
+            snapshot['players'], snapshot['gaps'], export_vote_rows(store), snapshot['voters'], ''
         )
+        # Persist the acknowledged snapshot, not a flag that could lose edits
+        # arriving while the blocking Google request is running.
+        fingerprint = hashlib.sha256(json.dumps([sheets_export.FORMAT_VERSION, settings.export_spreadsheet_id, tabs], sort_keys=True).encode()).hexdigest()
+        if not force and fingerprint == store.get_setting('sheets_synced_snapshot') and not store.get_setting('sheets_sync_error') and store.get_setting('sheets_last_url'):
+            return sheets_sync_status(app)['url']
+        tabs['Summary'][0][1] = utc_now()
         try:
-            url = await asyncio.to_thread(request.app[SHEETS_EXPORTER], settings, tabs)
+            url = await asyncio.to_thread(app[SHEETS_EXPORTER], settings, tabs)
         except asyncio.CancelledError:
             raise
         except Exception:
-            log.exception('Google Sheets export failed')
-            raise ApiError(502, 'The Google Sheets export failed. Check the server logs.')
-    store.log_action('export_sheets', 'results spreadsheet')
+            store.set_setting('sheets_sync_error', 'Google Sheets update failed. Check sharing permissions; automatic sync will retry.')
+            raise
+        store.set_setting('sheets_synced_snapshot', fingerprint)
+        store.set_setting('sheets_last_synced_at', utc_now())
+        store.set_setting('sheets_last_url', url)
+        store.set_setting('sheets_url_destination', settings.export_spreadsheet_id)
+        store.set_setting('sheets_sync_error', '')
+        store.log_action('export_sheets', 'results spreadsheet')
+        return url
+
+
+async def sheets_sync_worker(app):
+    event = app[SHEETS_SYNC_EVENT]
+    last_attempt = None
+    while True:
+        try:
+            await asyncio.wait_for(event.wait(), timeout=SHEETS_SYNC_INTERVAL)
+        except asyncio.TimeoutError:
+            pass
+        event.clear()
+        if not sheets_export.configured(app[SETTINGS]) or not (sheets_sync_status(app)['enabled'] or review_sync_status(app,'add')['enabled']):
+            continue
+        if last_attempt is not None:
+            await asyncio.sleep(max(0, SHEETS_SYNC_INTERVAL - (time.monotonic() - last_attempt)))
+        # Recheck after the delay in case the commissioner disabled syncing.
+        last_attempt = time.monotonic()
+        for enabled, sync in [(sheets_sync_status(app)['enabled'],sync_sheets),(review_sync_status(app,'add')['enabled'],sync_review_sheets)]:
+            if not enabled:continue
+            try:await sync(app)
+            except asyncio.CancelledError:raise
+            except Exception:log.exception('Automatic Google Sheets update failed; retrying')
+
+
+async def sheets_sync_lifecycle(app):
+    task = asyncio.create_task(sheets_sync_worker(app))
+    yield
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+
+
+@require_admin
+async def admin_set_sheets_sync(request):
+    body = await read_json(request)
+    if type(body.get('enabled')) is not bool:
+        raise ApiError(400, 'Send enabled as true or false.')
+    if body['enabled'] and not sheets_export.configured(request.app[SETTINGS]):
+        raise ApiError(503, 'Set up the Google Sheets destination and credentials first.')
+    request.app[STORE].set_setting('sheets_auto_sync', '1' if body['enabled'] else '0')
+    request.app[SHEETS_SYNC_EVENT].set()
+    return web.json_response(sheets_sync_status(request.app))
+
+
+@require_admin
+async def admin_export_sheets(request):
+    settings = request.app[SETTINGS]
+    if not sheets_export.configured(settings) and request.app[SHEETS_EXPORTER] is sheets_export.export_to_sheets:
+        raise ApiError(503, 'The Google Sheets export has not been set up yet.')
+    if request.app[EXPORT_LOCK].locked():
+        raise ApiError(409, 'An export is already running.')
+    try:
+        url = await sync_sheets(request.app, force=True)
+    except Exception:
+        log.exception('Google Sheets export failed')
+        raise ApiError(502, 'The Google Sheets export failed. Check the server logs.')
     return web.json_response({'url': url})
+
+
+@require_admin
+async def admin_export_review_sheets(request):
+    mode=request.match_info['kind']
+    if mode not in review_sheets.MODE_TABS:raise ApiError(404,'That review mode does not exist.')
+    if not sheets_export.configured(request.app[SETTINGS]):raise ApiError(503,'Connect the Google Sheets destination and credentials first.')
+    if request.app[EXPORT_LOCK].locked():raise ApiError(409,'A spreadsheet sync is already running. Try again shortly.')
+    try:urls=await sync_review_sheets(request.app,force=True,mode=mode)
+    except Exception:
+        log.exception('Review sheet sync failed');raise ApiError(502,'Google Sheets sync failed. Check sharing permissions and try again.')
+    return web.json_response({'url':urls[mode]})
+
+
+@require_admin
+async def admin_set_review_sync(request):
+    body=await read_json(request)
+    if type(body.get('enabled')) is not bool:raise ApiError(400,'Send enabled as true or false.')
+    if body['enabled'] and not sheets_export.configured(request.app[SETTINGS]):raise ApiError(503,'Connect Google Sheets first.')
+    request.app[STORE].set_setting('review_sheets_auto_sync','1' if body['enabled'] else '0')
+    request.app[SHEETS_SYNC_EVENT].set()
+    return web.json_response({'enabled':body['enabled']})
 
 
 # App
@@ -671,16 +1061,33 @@ def load_photos(path=PHOTOS_FILE):
         return json.load(handle)
 
 
-def create_app(settings, email_sender=None, sheets_exporter=None, store=None):
+def photo_for(photos, name):
+    """Match harmless case, punctuation and accent changes; never guess names."""
+    if name in photos:
+        return photos[name]
+    def key(value):
+        return re.sub(r'[^a-z0-9]','',unicodedata.normalize('NFKD',value).casefold())
+    target=key(name)
+    matches={photo['url']:photo for label,photo in photos.items() if target and key(label)==target}
+    return next(iter(matches.values())) if len(matches)==1 else None
+
+
+def create_app(settings, email_sender=None, sheets_exporter=None, store=None, review_sheets_exporter=None):
     app = web.Application(middlewares=[api_middleware], client_max_size=MAX_BODY_BYTES)
     app[SETTINGS] = settings
     app[STORE] = store or Store(settings.db_path)
     app[LIMITER] = security.RateLimiter()
     app[EMAIL_SENDER] = email_sender or emailer.send_resume_email
     app[SHEETS_EXPORTER] = sheets_exporter or sheets_export.export_to_sheets
+    app[REVIEW_SHEETS_EXPORTER] = review_sheets_exporter or review_sheets.export_to_sheets
     app[EXPORT_LOCK] = asyncio.Lock()
+    app[SHEETS_SYNC_EVENT] = asyncio.Event()
+    app[SHEETS_SYNC_EVENT].set()
+    app.cleanup_ctx.append(sheets_sync_lifecycle)
     app[PHOTOS] = load_photos()
     app[STORE].seed_players(load_players())
+    with open(REVIEW_PLAYERS_FILE, encoding='utf-8') as handle:
+        app[STORE].seed_reviews(json.load(handle))
 
     async def close_store(app):
         app[STORE].close()
@@ -696,6 +1103,7 @@ def create_app(settings, email_sender=None, sheets_exporter=None, store=None):
         web.post('/api/session', create_session),
         web.get('/api/card', get_card),
         web.put('/api/votes/{player_id}', put_vote),
+        web.put('/api/review/votes/{candidate_id}', put_review_vote),
         web.get('/api/resume-link', get_resume_link),
         web.post('/api/continue-later', continue_later),
         web.post('/api/admin/login', admin_login),
@@ -712,7 +1120,16 @@ def create_app(settings, email_sender=None, sheets_exporter=None, store=None):
         web.get('/api/admin/deletion-batches', admin_deletion_batches),
         web.post('/api/admin/deletion-batches/{batch_id}/restore', admin_restore_batch),
         web.put('/api/admin/settings/voting-open', admin_set_voting_open),
+        web.put('/api/admin/settings/ballot-mode', admin_set_ballot_mode),
+        web.get('/api/admin/reviews', admin_reviews),
+        web.put('/api/admin/reviews/{kind}/players', admin_set_review_players),
+        web.put('/api/admin/confirm/players', admin_set_confirm_players),
+        web.delete('/api/admin/reviews/{kind}/voters/{voter_id}', admin_remove_review_voter),
+        web.post('/api/admin/reviews/{kind}/voters/{voter_id}/restore', admin_restore_review_voter),
         web.post('/api/admin/export/sheets', admin_export_sheets),
+        web.put('/api/admin/settings/sheets-sync', admin_set_sheets_sync),
+        web.post('/api/admin/reviews/{kind}/sheet-sync', admin_export_review_sheets),
+        web.put('/api/admin/settings/review-sheets-sync', admin_set_review_sync),
         web.get('/api/admin/export.csv', admin_export_csv),
         web.static('/static', STATIC_DIR),
     ])

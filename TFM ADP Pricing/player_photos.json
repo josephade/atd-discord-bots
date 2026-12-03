@@ -6,7 +6,8 @@
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/2544.png"
  },
  "Kevin Garnett": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/708.png"
+  "url": "/static/review-photos/kevin-garnett.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/708.png"
  },
  "Stephen Curry": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/201939.png"
@@ -18,19 +19,22 @@
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/77142.png"
  },
  "Larry Bird": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1449.png"
+  "url": "/static/review-photos/larry-bird.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/1449.png"
  },
  "Kareem Abdul-Jabbar": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/76003.png"
  },
  "Hakeem Olajuwon": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/165.png"
+  "url": "/static/review-photos/hakeem-olajuwon.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/165.png"
  },
  "Kevin Durant": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/201142.png"
  },
  "Jerry West": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/78497.png"
+  "url": "/static/review-photos/jerry-west.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/78497.png"
  },
  "Tim Duncan": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1495.png"
@@ -42,10 +46,12 @@
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/2548.png"
  },
  "Kawhi Leonard": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/202695.png"
+  "url": "/static/review-photos/kawhi-leonard.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/202695.png"
  },
  "Shai Gilgeous-Alexander": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1628983.png"
+  "url": "/static/review-photos/shai-gilgeous-alexander.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/1628983.png"
  },
  "Nikola Jokic": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/203999.png"
@@ -57,13 +63,16 @@
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/764.png"
  },
  "Victor Wembanyama": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1641705.png"
+  "url": "/static/review-photos/victor-wembanyama.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/1641705.png"
  },
  "Steve Nash": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/959.png"
+  "url": "/static/review-photos/steve-nash.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/959.png"
  },
  "Tracy McGrady": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1503.png"
+  "url": "/static/review-photos/tracy-mcgrady.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/1503.png"
  },
  "Oscar Robertson": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/600015.png"
@@ -78,7 +87,8 @@
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/76375.png"
  },
  "Anthony Davis": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/203076.png"
+  "url": "/static/review-photos/anthony-davis.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/203076.png"
  },
  "Julius Erving": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/76681.png"
@@ -87,7 +97,8 @@
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/203954.png"
  },
  "Bill Russell": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/78049.png"
+  "url": "/static/review-photos/bill-russell.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/78049.png"
  },
  "Luka Doncic": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1629029.png"
@@ -102,7 +113,8 @@
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/252.png"
  },
  "Jayson Tatum": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1628369.png"
+  "url": "/static/review-photos/jayson-tatum.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/1628369.png"
  },
  "Grant Hill": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/255.png"
@@ -111,7 +123,8 @@
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/937.png"
  },
  "Reggie Miller": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/397.png"
+  "url": "/static/review-photos/reggie-miller.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/397.png"
  },
  "Paul George": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/202331.png"
@@ -129,7 +142,8 @@
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1938.png"
  },
  "Walt Frazier": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/76750.png"
+  "url": "/static/review-photos/walt-frazier.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/76750.png"
  },
  "Jimmy Butler": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/202710.png"
@@ -147,7 +161,8 @@
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1718.png"
  },
  "Dwight Howard": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/2730.png"
+  "url": "/static/review-photos/dwight-howard.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/2730.png"
  },
  "Damian Lillard": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/203081.png"
@@ -165,8 +180,9 @@
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1713.png"
  },
  "Sidney Moncrief": {
-  "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/12/Sidney_Moncrief_2015.jpg/500px-Sidney_Moncrief_2015.jpg",
-  "credit_url": "https://en.wikipedia.org/wiki/Sidney_Moncrief"
+  "url": "/static/review-photos/sidney-moncrief.jpg",
+  "credit_url": "https://en.wikipedia.org/wiki/Sidney_Moncrief",
+  "source_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/12/Sidney_Moncrief_2015.jpg/500px-Sidney_Moncrief_2015.jpg"
  },
  "Moses Malone": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/77449.png"
@@ -190,7 +206,8 @@
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1630162.png"
  },
  "Russell Westbrook": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/201566.png"
+  "url": "/static/review-photos/russell-westbrook.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/201566.png"
  },
  "Klay Thompson": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/202691.png"
@@ -205,7 +222,8 @@
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/739.png"
  },
  "Chauncey Billups": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1497.png"
+  "url": "/static/review-photos/chauncey-billups.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/1497.png"
  },
  "Terry Porter": {
   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8a/Terry_Porter.jpg/500px-Terry_Porter.jpg",
@@ -229,18 +247,21 @@
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/101114.png"
  },
  "Devin Booker": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1626164.png"
+  "url": "/static/review-photos/devin-booker.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/1626164.png"
  },
  "Brandon Roy": {
-  "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/49/Brandon_Roy_pregame_%28cropped%29.jpg/500px-Brandon_Roy_pregame_%28cropped%29.jpg",
-  "credit_url": "https://en.wikipedia.org/wiki/Brandon_Roy"
+  "url": "/static/review-photos/brandon-roy.jpg",
+  "credit_url": "https://en.wikipedia.org/wiki/Brandon_Roy",
+  "source_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/49/Brandon_Roy_pregame_%28cropped%29.jpg/500px-Brandon_Roy_pregame_%28cropped%29.jpg"
  },
  "Karl-Anthony Towns": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1626157.png"
  },
  "Larry Nance Sr.": {
-  "url": "https://upload.wikimedia.org/wikipedia/commons/2/26/Larry_Nance_-_Phoenix_Suns.jpg",
-  "credit_url": "https://en.wikipedia.org/wiki/Larry_Nance"
+  "url": "/static/review-photos/larry-nance-sr.jpg",
+  "credit_url": "https://en.wikipedia.org/wiki/Larry_Nance",
+  "source_url": "https://upload.wikimedia.org/wikipedia/commons/2/26/Larry_Nance_-_Phoenix_Suns.jpg"
  },
  "Alonzo Mourning": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/297.png"
@@ -249,18 +270,21 @@
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/56.png"
  },
  "Peja Stojakovic": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/978.png"
+  "url": "/static/review-photos/peja-stojakovic.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/978.png"
  },
  "Evan Mobley": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1630596.png"
+  "url": "/static/review-photos/evan-mobley.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/1630596.png"
  },
  "Shawn Marion": {
   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c5/Shawn_Marion_2013-03-27_%281%29.jpg/500px-Shawn_Marion_2013-03-27_%281%29.jpg",
   "credit_url": "https://en.wikipedia.org/wiki/Shawn_Marion"
  },
  "Andrei Kirilenko": {
-  "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/00/Andrei_Kirilenko_in_2024.jpg/500px-Andrei_Kirilenko_in_2024.jpg",
-  "credit_url": "https://en.wikipedia.org/wiki/Andrei_Kirilenko"
+  "url": "/static/review-photos/andrei-kirilenko.jpg",
+  "credit_url": "https://en.wikipedia.org/wiki/Andrei_Kirilenko",
+  "source_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/00/Andrei_Kirilenko_in_2024.jpg/500px-Andrei_Kirilenko_in_2024.jpg"
  },
  "John Stockton": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/304.png"
@@ -269,10 +293,12 @@
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/134.png"
  },
  "George Gervin": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/76804.png"
+  "url": "/static/review-photos/george-gervin.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/76804.png"
  },
  "Marc Gasol": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/201188.png"
+  "url": "/static/review-photos/marc-gasol.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/201188.png"
  },
  "Dave Cowens": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/76462.png"
@@ -294,17 +320,20 @@
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/2200.png"
  },
  "Chet Holmgren": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1631096.png"
+  "url": "/static/review-photos/chet-holmgren.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/1631096.png"
  },
  "James Worthy": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1460.png"
+  "url": "/static/review-photos/james-worthy.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/1460.png"
  },
  "Khris Middleton": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/203114.png"
  },
  "Bob Lanier": {
-  "url": "https://upload.wikimedia.org/wikipedia/commons/f/fd/BobLanier.jpg",
-  "credit_url": "https://en.wikipedia.org/wiki/Bob_Lanier"
+  "url": "/static/review-photos/bob-lanier.jpg",
+  "credit_url": "https://en.wikipedia.org/wiki/Bob_Lanier",
+  "source_url": "https://upload.wikimedia.org/wikipedia/commons/f/fd/BobLanier.jpg"
  },
  "Andre Iguodala": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/2738.png"
@@ -313,7 +342,8 @@
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/782.png"
  },
  "Kyrie Irving": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/202681.png"
+  "url": "/static/review-photos/kyrie-irving.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/202681.png"
  },
  "Jalen Williams": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1631114.png"
@@ -350,17 +380,20 @@
   "credit_url": "https://en.wikipedia.org/wiki/Derek_Harper"
  },
  "Cade Cunningham": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1630595.png"
+  "url": "/static/review-photos/cade-cunningham.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/1630595.png"
  },
  "Bam Adebayo": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1628389.png"
+  "url": "/static/review-photos/bam-adebayo.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/1628389.png"
  },
  "Alex English": {
   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9f/Alex_English.jpg/500px-Alex_English.jpg",
   "credit_url": "https://en.wikipedia.org/wiki/Alex_English"
  },
  "Scottie Barnes": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1630567.png"
+  "url": "/static/review-photos/scottie-barnes.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/1630567.png"
  },
  "Mikal Bridges": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1628969.png"
@@ -424,24 +457,29 @@
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/76127.png"
  },
  "Allen Iverson": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/947.png"
+  "url": "/static/review-photos/allen-iverson.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/947.png"
  },
  "Donovan Mitchell": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1628378.png"
+  "url": "/static/review-photos/donovan-mitchell.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/1628378.png"
  },
  "Paul Pressey": {
-  "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/94/PresseyBanquet2016.jpg/500px-PresseyBanquet2016.jpg",
-  "credit_url": "https://en.wikipedia.org/wiki/Paul_Pressey"
+  "url": "/static/review-photos/paul-pressey.jpg",
+  "credit_url": "https://en.wikipedia.org/wiki/Paul_Pressey",
+  "source_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/94/PresseyBanquet2016.jpg/500px-PresseyBanquet2016.jpg"
  },
  "Lamar Odom": {
   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5d/Lamar_Odom_2012_Shankbone.JPG/500px-Lamar_Odom_2012_Shankbone.JPG",
   "credit_url": "https://en.wikipedia.org/wiki/Lamar_Odom"
  },
  "Lauri Markkanen": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1628374.png"
+  "url": "/static/review-photos/lauri-markkanen.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/1628374.png"
  },
  "Desmond Bane": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1630217.png"
+  "url": "/static/review-photos/desmond-bane.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/1630217.png"
  },
  "Kevin Love": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/201567.png"
@@ -453,7 +491,8 @@
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1897.png"
  },
  "Kevin McHale": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1450.png"
+  "url": "/static/review-photos/kevin-mchale.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/1450.png"
  },
  "Gilbert Arenas": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/2240.png"
@@ -462,11 +501,13 @@
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/600014.png"
  },
  "Baron Davis": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1884.png"
+  "url": "/static/review-photos/baron-davis.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/1884.png"
  },
  "Michael Finley": {
-  "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0c/Michael_Finley_042216_cropped.jpg/500px-Michael_Finley_042216_cropped.jpg",
-  "credit_url": "https://en.wikipedia.org/wiki/Michael_Finley"
+  "url": "/static/review-photos/michael-finley.jpg",
+  "credit_url": "https://en.wikipedia.org/wiki/Michael_Finley",
+  "source_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0c/Michael_Finley_042216_cropped.jpg/500px-Michael_Finley_042216_cropped.jpg"
  },
  "Sam Jones": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/77196.png"
@@ -478,7 +519,8 @@
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/185.png"
  },
  "Blake Griffin": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/201933.png"
+  "url": "/static/review-photos/blake-griffin.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/201933.png"
  },
  "Dennis Rodman": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/23.png"
@@ -488,18 +530,22 @@
   "credit_url": "https://en.wikipedia.org/wiki/Chet_Walker"
  },
  "Walter Davis": {
-  "url": "https://upload.wikimedia.org/wikipedia/commons/c/c4/Walter_Davis_-_Phoenix_Suns.jpg",
-  "credit_url": "https://en.wikipedia.org/wiki/Walter_Davis_(basketball)"
+  "url": "/static/review-photos/walter-davis.jpg",
+  "credit_url": "https://en.wikipedia.org/wiki/Walter_Davis_(basketball)",
+  "source_url": "https://upload.wikimedia.org/wikipedia/commons/c/c4/Walter_Davis_-_Phoenix_Suns.jpg"
  },
  "Darius Garland": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1629636.png"
+  "url": "/static/review-photos/darius-garland.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/1629636.png"
  },
  "Connie Hawkins": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/76972.png"
+  "url": "/static/review-photos/connie-hawkins.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/76972.png"
  },
  "David Thompson": {
-  "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e0/David_Thompson_NC_State.jpg/500px-David_Thompson_NC_State.jpg",
-  "credit_url": "https://en.wikipedia.org/wiki/David_Thompson_(basketball)"
+  "url": "/static/review-photos/david-thompson.jpg",
+  "credit_url": "https://en.wikipedia.org/wiki/David_Thompson_(basketball)",
+  "source_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e0/David_Thompson_NC_State.jpg/500px-David_Thompson_NC_State.jpg"
  },
  "Richard Hamilton": {
   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ca/Richard_Hamilton_180422-D-SW162-1588_%2827762040388%29_%28cropped%29.jpg/500px-Richard_Hamilton_180422-D-SW162-1588_%2827762040388%29_%28cropped%29.jpg",
@@ -564,11 +610,13 @@
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/87.png"
  },
  "Gus Johnson": {
-  "url": "https://upload.wikimedia.org/wikipedia/commons/2/2c/GusJohnsonABA.jpg",
-  "credit_url": "https://en.wikipedia.org/wiki/Gus_Johnson_(basketball)"
+  "url": "/static/review-photos/gus-johnson.jpg",
+  "credit_url": "https://www.basketball-reference.com/players/j/johnsgu01.html",
+  "source_url": "https://www.basketball-reference.com/req/202106291/images/headshots/johnsgu01.jpg"
  },
  "Nicolas Batum": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/201587.png"
+  "url": "/static/review-photos/nicolas-batum.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/201587.png"
  },
  "Goran Dragic": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/201609.png"
@@ -578,13 +626,16 @@
   "credit_url": "https://en.wikipedia.org/wiki/Robert_Horry"
  },
  "Elton Brand": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1882.png"
+  "url": "/static/review-photos/elton-brand.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/1882.png"
  },
  "David West": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/2561.png"
+  "url": "/static/review-photos/david-west.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/2561.png"
  },
  "Wesley Matthews": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/202083.png"
+  "url": "/static/review-photos/wesley-matthews.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/202083.png"
  },
  "Ben Wallace": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1112.png"
@@ -594,8 +645,9 @@
   "credit_url": "https://en.wikipedia.org/wiki/Michael_Redd"
  },
  "Paul Westphal": {
-  "url": "https://upload.wikimedia.org/wikipedia/commons/6/6f/Paul_Westphal_1975_press_photo.jpg",
-  "credit_url": "https://en.wikipedia.org/wiki/Paul_Westphal"
+  "url": "/static/review-photos/paul-westphal.jpg",
+  "credit_url": "https://en.wikipedia.org/wiki/Paul_Westphal",
+  "source_url": "https://upload.wikimedia.org/wikipedia/commons/6/6f/Paul_Westphal_1975_press_photo.jpg"
  },
  "Billy Cunningham": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/76487.png"
@@ -611,7 +663,8 @@
   "credit_url": "https://en.wikipedia.org/wiki/Alvan_Adams"
  },
  "Kyle Korver": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/2594.png"
+  "url": "/static/review-photos/kyle-korver.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/2594.png"
  },
  "Antonio McDyess": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/686.png"
@@ -623,8 +676,9 @@
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1627826.png"
  },
  "Gus Williams": {
-  "url": "https://upload.wikimedia.org/wikipedia/commons/2/20/Gus_Williams_1981.JPG",
-  "credit_url": "https://en.wikipedia.org/wiki/Gus_Williams_(basketball)"
+  "url": "/static/review-photos/gus-williams.jpg",
+  "credit_url": "https://www.basketball-reference.com/players/w/willigu01.html",
+  "source_url": "https://www.basketball-reference.com/req/202106291/images/headshots/willigu01.jpg"
  },
  "Robert Covington": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/203496.png"
@@ -637,10 +691,12 @@
   "credit_url": "https://en.wikipedia.org/wiki/Glen_Rice"
  },
  "Franz Wagner": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1630532.png"
+  "url": "/static/review-photos/franz-wagner.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/1630532.png"
  },
  "Amar'e Stoudemire": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/2405.png"
+  "url": "/static/review-photos/amar-e-stoudemire.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/2405.png"
  },
  "Bob Pettit": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/77847.png"
@@ -655,14 +711,16 @@
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/202322.png"
  },
  "Scott Wedman": {
-  "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6c/Scott_Wedman.jpeg/500px-Scott_Wedman.jpeg",
-  "credit_url": "https://en.wikipedia.org/wiki/Scott_Wedman"
+  "url": "/static/review-photos/scott-wedman.jpg",
+  "credit_url": "https://en.wikipedia.org/wiki/Scott_Wedman",
+  "source_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6c/Scott_Wedman.jpeg/500px-Scott_Wedman.jpeg"
  },
  "Boris Diaw": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/2564.png"
  },
  "Andrew Wiggins": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/203952.png"
+  "url": "/static/review-photos/andrew-wiggins.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/203952.png"
  },
  "Dick Van Arsdale": {
   "url": "https://upload.wikimedia.org/wikipedia/commons/8/83/Dick_Van_Arsdale_%284x5_cropped%29.jpg",
@@ -678,16 +736,20 @@
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/204001.png"
  },
  "Tony Parker": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/2225.png"
+  "url": "/static/review-photos/tony-parker.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/2225.png"
  },
  "Trae Young": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1629027.png"
+  "url": "/static/review-photos/trae-young.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/1629027.png"
  },
  "Kirk Hinrich": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/2550.png"
+  "url": "/static/review-photos/kirk-hinrich.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/2550.png"
  },
  "Lonzo Ball": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1628366.png"
+  "url": "/static/review-photos/lonzo-ball.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/1628366.png"
  },
  "Kemba Walker": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/202689.png"
@@ -697,14 +759,17 @@
   "credit_url": "https://en.wikipedia.org/wiki/Jamaal_Wilkes"
  },
  "Gerald Wallace": {
-  "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/24/WallaceNets.jpg/500px-WallaceNets.jpg",
-  "credit_url": "https://en.wikipedia.org/wiki/Gerald_Wallace"
+  "url": "/static/review-photos/gerald-wallace.jpg",
+  "credit_url": "https://en.wikipedia.org/wiki/Gerald_Wallace",
+  "source_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/24/WallaceNets.jpg/500px-WallaceNets.jpg"
  },
  "Josh Smith": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/2746.png"
+  "url": "/static/review-photos/josh-smith.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/2746.png"
  },
  "Jarrett Allen": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1628386.png"
+  "url": "/static/review-photos/jarrett-allen.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/1628386.png"
  },
  "Brad Daugherty": {
   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5d/Brad_Daugherty_NASCAR_Photography_By_Darryl_Moran_%28cropped%29.jpg/500px-Brad_Daugherty_NASCAR_Photography_By_Darryl_Moran_%28cropped%29.jpg",
@@ -722,7 +787,8 @@
   "credit_url": "https://en.wikipedia.org/wiki/Arvydas_Sabonis"
  },
  "Hal Greer": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/76882.png"
+  "url": "/static/review-photos/hal-greer.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/76882.png"
  },
  "Detlef Schrempf": {
   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/95/Detlef_Schrempf_at_NBA_All-Star_Center_Court_2016_%2824742228990%29.jpg/500px-Detlef_Schrempf_at_NBA_All-Star_Center_Court_2016_%2824742228990%29.jpg",
@@ -733,18 +799,21 @@
   "credit_url": "https://en.wikipedia.org/wiki/Maurice_Cheeks"
  },
  "Fat Lever": {
-  "url": "https://upload.wikimedia.org/wikipedia/commons/3/3f/Fat_Lever.jpg",
-  "credit_url": "https://en.wikipedia.org/wiki/Fat_Lever"
+  "url": "/static/review-photos/fat-lever.jpg",
+  "credit_url": "https://www.basketball-reference.com/players/l/leverfa01.html",
+  "source_url": "https://www.basketball-reference.com/req/202106291/images/headshots/leverfa01.jpg"
  },
  "Sam Cassell": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/208.png"
  },
  "Sam Lacey": {
-  "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0c/Sam_Lacey_1971.JPG/500px-Sam_Lacey_1971.JPG",
-  "credit_url": "https://en.wikipedia.org/wiki/Sam_Lacey"
+  "url": "/static/review-photos/sam-lacey.jpg",
+  "credit_url": "https://en.wikipedia.org/wiki/Sam_Lacey",
+  "source_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0c/Sam_Lacey_1971.JPG/500px-Sam_Lacey_1971.JPG"
  },
  "Tiny Archibald": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/76054.png"
+  "url": "/static/review-photos/tiny-archibald.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/76054.png"
  },
  "Byron Scott": {
   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/65/Byron_Scott_%28cropped%29.jpg/500px-Byron_Scott_%28cropped%29.jpg",
@@ -766,13 +835,15 @@
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1891.png"
  },
  "Dale Ellis": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/107.png"
+  "url": "/static/review-photos/dale-ellis.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/107.png"
  },
  "Isaiah Thomas": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/202738.png"
  },
  "Yao Ming": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/2397.png"
+  "url": "/static/review-photos/yao-ming.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/2397.png"
  },
  "Brad Miller": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1802.png"
@@ -788,7 +859,8 @@
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/193.png"
  },
  "Michael Porter Jr.": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1629008.png"
+  "url": "/static/review-photos/michael-porter-jr.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/1629008.png"
  },
  "Cooper Flagg": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1642843.png"
@@ -825,13 +897,16 @@
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1628368.png"
  },
  "Nene Hilario": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/2403.png"
+  "url": "/static/review-photos/nene-hilario.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/2403.png"
  },
  "Marcus Smart": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/203935.png"
+  "url": "/static/review-photos/marcus-smart.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/203935.png"
  },
  "Caron Butler": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/2406.png"
+  "url": "/static/review-photos/caron-butler.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/2406.png"
  },
  "Wes Unseld": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/78392.png"
@@ -858,11 +933,13 @@
   "credit_url": "https://en.wikipedia.org/wiki/Roger_Brown_(basketball,_born_1942)"
  },
  "Steve Francis": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1883.png"
+  "url": "/static/review-photos/steve-francis.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/1883.png"
  },
  "Don Buse": {
-  "url": "https://upload.wikimedia.org/wikipedia/commons/8/81/Don_Buse_1986-87.jpg",
-  "credit_url": "https://en.wikipedia.org/wiki/Don_Buse"
+  "url": "/static/review-photos/don-buse.jpg",
+  "credit_url": "https://en.wikipedia.org/wiki/Don_Buse",
+  "source_url": "https://upload.wikimedia.org/wikipedia/commons/8/81/Don_Buse_1986-87.jpg"
  },
  "PJ Brown": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/136.png"
@@ -872,7 +949,8 @@
   "credit_url": "https://en.wikipedia.org/wiki/Bill_Laimbeer"
  },
  "Mookie Blaylock": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/302.png"
+  "url": "/static/review-photos/mookie-blaylock.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/302.png"
  },
  "Dan Roundfield": {
   "url": "https://upload.wikimedia.org/wikipedia/commons/f/fa/Dan_Roundfield_CMU.jpg",
@@ -962,7 +1040,8 @@
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1630166.png"
  },
  "LaMarcus Aldridge": {
-  "url": "https://cdn.nba.com/headshots/nba/latest/260x190/200746.png"
+  "url": "/static/review-photos/lamarcus-aldridge.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/200746.png"
  },
  "Jerome Kersey": {
   "url": "https://upload.wikimedia.org/wikipedia/commons/4/4e/US_Navy_030328-N-3503M-001_Former_NBA_player_Jerome_Kersey_addresses_a_group_of_kids_on_the_basketball_court_in_the_Naval_Air_Facility%2C_Ranger_Gym_cropped.jpg",
@@ -970,5 +1049,274 @@
  },
  "Ben Simmons": {
   "url": "https://cdn.nba.com/headshots/nba/latest/260x190/1627732.png"
+ },
+ "Toumani Camara": {
+  "url": "/static/review-photos/toumani-camara.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/1641739.png"
+ },
+ "Terry Mills": {
+  "url": "/static/review-photos/terry-mills.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/371.png"
+ },
+ "Ricky Rubio": {
+  "url": "/static/review-photos/ricky-rubio.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/201937.png"
+ },
+ "Jerami Grant": {
+  "url": "/static/review-photos/jerami-grant.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/203924.png"
+ },
+ "Norman Powell": {
+  "url": "/static/review-photos/norman-powell.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/1626181.png"
+ },
+ "Steven Adams": {
+  "url": "/static/review-photos/steven-adams.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/203500.png"
+ },
+ "Shawn Bradley": {
+  "url": "/static/review-photos/shawn-bradley.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/762.png"
+ },
+ "Eric Bledsoe": {
+  "url": "/static/review-photos/eric-bledsoe.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/202339.png"
+ },
+ "Thaddeus Young": {
+  "url": "/static/review-photos/thaddeus-young.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/201152.png"
+ },
+ "Tobias Harris": {
+  "url": "/static/review-photos/tobias-harris.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/202699.png"
+ },
+ "Amir Johnson": {
+  "url": "/static/review-photos/amir-johnson.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/101161.png"
+ },
+ "Bogdan Bogdanovic": {
+  "url": "/static/review-photos/bogdan-bogdanovic.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/203992.png"
+ },
+ "Dillon Brooks": {
+  "url": "/static/review-photos/dillon-brooks.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/1628415.png"
+ },
+ "Devin Harris": {
+  "url": "/static/review-photos/devin-harris.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/2734.png"
+ },
+ "John Salley": {
+  "url": "/static/review-photos/john-salley.jpg",
+  "credit_url": "https://en.wikipedia.org/wiki/John_Salley",
+  "source_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/89/John_Salley_LF.JPG/330px-John_Salley_LF.JPG"
+ },
+ "Tom Sanders": {
+  "url": "/static/review-photos/tom-sanders.jpg",
+  "credit_url": "https://en.wikipedia.org/wiki/Satch_Sanders",
+  "source_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/74/Thomas_Satch_Sanders_at_NEBBHOF.jpg/330px-Thomas_Satch_Sanders_at_NEBBHOF.jpg"
+ },
+ "Clifford Ray": {
+  "url": "/static/review-photos/clifford-ray.jpg",
+  "credit_url": "https://en.wikipedia.org/wiki/Clifford_Ray",
+  "source_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d8/Clifford_Ray_2017_in_Florida.jpg/330px-Clifford_Ray_2017_in_Florida.jpg"
+ },
+ "Rik Smits": {
+  "url": "/static/review-photos/rik-smits.jpg",
+  "credit_url": "https://en.wikipedia.org/wiki/Rik_Smits",
+  "source_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5f/RikSmits_headshot.jpg/330px-RikSmits_headshot.jpg"
+ },
+ "Maurice Lucas": {
+  "url": "/static/review-photos/maurice-lucas.jpg",
+  "credit_url": "https://en.wikipedia.org/wiki/Maurice_Lucas",
+  "source_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f5/Maurice_Lucas.jpg/330px-Maurice_Lucas.jpg"
+ },
+ "Craig Ehlo": {
+  "url": "/static/review-photos/craig-ehlo.png",
+  "credit_url": "https://en.wikipedia.org/wiki/Craig_Ehlo",
+  "source_url": "https://upload.wikimedia.org/wikipedia/commons/3/38/87-88_Cle_Cavs_%28cropped%29.png"
+ },
+ "Glenn Robinson": {
+  "url": "/static/review-photos/glenn-robinson.jpg",
+  "credit_url": "https://en.wikipedia.org/wiki/Glenn_Robinson",
+  "source_url": "https://upload.wikimedia.org/wikipedia/commons/4/45/Glenn_Robinson_2003_cropped.jpg"
+ },
+ "Tom Boerwinkle": {
+  "url": "/static/review-photos/tom-boerwinkle.jpg",
+  "credit_url": "https://en.wikipedia.org/wiki/Tom_Boerwinkle",
+  "source_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/df/Tom_Boerwinkle_1969.JPG/330px-Tom_Boerwinkle_1969.JPG"
+ },
+ "Norm Nixon": {
+  "url": "/static/review-photos/norm-nixon.jpg",
+  "credit_url": "https://en.wikipedia.org/wiki/Norm_Nixon",
+  "source_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8a/Norm_Nixon_%28Crop%29.jpg/330px-Norm_Nixon_%28Crop%29.jpg"
+ },
+ "Tom Owens": {
+  "url": "/static/review-photos/tom-owens.jpg",
+  "credit_url": "https://en.wikipedia.org/wiki/Tom_Owens",
+  "source_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/99/Tom_Owens_1969.jpeg/960px-Tom_Owens_1969.jpeg?utm_source=en.wikipedia.org&utm_campaign=index&utm_content=thumbnail"
+ },
+ "Doug Collins": {
+  "url": "/static/review-photos/doug-collins.jpg",
+  "credit_url": "https://en.wikipedia.org/wiki/Doug_Collins_(basketball)",
+  "source_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7d/Doug_Collins_gestures.jpg/1280px-Doug_Collins_gestures.jpg?utm_source=en.wikipedia.org&utm_campaign=index&utm_content=thumbnail"
+ },
+ "Lou Hudson": {
+  "source_url": "https://www.basketball-reference.com/req/202106291/images/headshots/hudsolo01.jpg",
+  "url": "/static/review-photos/lou-hudson.jpg",
+  "credit_url": "https://www.basketball-reference.com/players/h/hudsolo01.html"
+ },
+ "Clifford Robinson": {
+  "source_url": "https://www.basketball-reference.com/req/202106291/images/headshots/robincl02.jpg",
+  "url": "/static/review-photos/clifford-robinson.jpg",
+  "credit_url": "https://www.basketball-reference.com/players/r/robincl02.html"
+ },
+ "Jamal Mashburn": {
+  "source_url": "https://www.basketball-reference.com/req/202106291/images/headshots/mashbja01.jpg",
+  "url": "/static/review-photos/jamal-mashburn.jpg",
+  "credit_url": "https://www.basketball-reference.com/players/m/mashbja01.html"
+ },
+ "Fred Brown": {
+  "source_url": "https://www.basketball-reference.com/req/202106291/images/headshots/brownfr01.jpg",
+  "url": "/static/review-photos/fred-brown.jpg",
+  "credit_url": "https://www.basketball-reference.com/players/b/brownfr01.html"
+ },
+ "Donte DiVincenzo": {
+  "url": "/static/review-photos/donte-divincenzo.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/1628978.png"
+ },
+ "Patrick Beverley": {
+  "url": "/static/review-photos/patrick-beverley.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/201976.png"
+ },
+ "Otis Thorpe": {
+  "url": "/static/review-photos/otis-thorpe.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/901.png"
+ },
+ "Aaron Nesmith": {
+  "url": "/static/review-photos/aaron-nesmith.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/1630174.png"
+ },
+ "Eric Gordon": {
+  "url": "/static/review-photos/eric-gordon.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/201569.png"
+ },
+ "Vin Baker": {
+  "url": "/static/review-photos/vin-baker.jpg",
+  "source_url": "https://upload.wikimedia.org/wikipedia/commons/5/51/Lipofsky-Vin_Baker.jpg",
+  "credit_url": "https://en.wikipedia.org/wiki/Vin_Baker"
+ },
+ "Lionel Hollins": {
+  "url": "/static/review-photos/lionel-hollins.jpg",
+  "source_url": "https://upload.wikimedia.org/wikipedia/commons/1/15/Lionel-hollins.jpg",
+  "credit_url": "https://en.wikipedia.org/wiki/Lionel_Hollins"
+ },
+ "Fast Eddie Johnson": {
+  "url": "/static/review-photos/fast-eddie-johnson.jpg",
+  "source_url": "https://upload.wikimedia.org/wikipedia/commons/8/84/Eddie_Johnson_%28cropped%29.jpg",
+  "credit_url": "https://en.wikipedia.org/wiki/Eddie_Johnson_(basketball,_born_1955)"
+ },
+ "Sarunas Marciulionis": {
+  "url": "/static/review-photos/sarunas-marciulionis.jpg",
+  "source_url": "https://upload.wikimedia.org/wikipedia/commons/2/29/Sarunas_Marciulionis_in_Armenia_2.jpg",
+  "credit_url": "https://en.wikipedia.org/wiki/Sarunas_Marciulionis"
+ },
+ "M.L. Carr": {
+  "url": "/static/review-photos/m-l-carr.jpg",
+  "source_url": "https://www.legendsofbasketball.com/wp-content/uploads/2012/05/M.L.-Carr-160x181.jpg",
+  "credit_url": "https://www.legendsofbasketball.com/alumni/m-l-carr/"
+ },
+ "Jack Marin": {
+  "url": "/static/review-photos/jack-marin.jpg",
+  "source_url": "https://www.basketball-reference.com/req/202106291/images/players/marinja01.jpg",
+  "credit_url": "https://www.basketball-reference.com/players/m/marinja01.html"
+ },
+ "Roy Tarpley": {
+  "url": "/static/review-photos/roy-tarpley.jpg",
+  "source_url": "https://www.basketball-reference.com/req/202106291/images/players/tarplro01.jpg",
+  "credit_url": "https://www.basketball-reference.com/players/t/tarplro01.html"
+ },
+ "Tom Gugliotta": {
+  "url": "/static/review-photos/tom-gugliotta.jpg",
+  "source_url": "https://www.basketball-reference.com/req/202106291/images/players/guglito01.jpg",
+  "credit_url": "https://www.basketball-reference.com/players/g/guglito01.html"
+ },
+ "T.R. Dunn": {
+  "url": "/static/review-photos/t-r-dunn.jpg",
+  "source_url": "https://www.basketball-reference.com/req/202106291/images/players/dunntr01.jpg",
+  "credit_url": "https://www.basketball-reference.com/players/d/dunntr01.html"
+ },
+ "David Wesley": {
+  "url": "/static/review-photos/david-wesley.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/133.png"
+ },
+ "Ty Jerome": {
+  "url": "/static/review-photos/ty-jerome.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/1629660.png"
+ },
+ "Cason Wallace": {
+  "url": "/static/review-photos/cason-wallace.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/1641717.png"
+ },
+ "Tim Thomas": {
+  "url": "/static/review-photos/tim-thomas.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/1501.png"
+ },
+ "Chris Kaman": {
+  "url": "/static/review-photos/chris-kaman.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/2549.png"
+ },
+ "Al Jefferson": {
+  "url": "/static/review-photos/al-jefferson.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/2744.png"
+ },
+ "Alperen Sengun": {
+  "url": "/static/review-photos/alperen-sengun.png",
+  "source_url": "https://cdn.nba.com/headshots/nba/latest/260x190/1630578.png"
+ },
+ "Robert Reid": {
+  "url": "/static/review-photos/robert-reid.jpg",
+  "source_url": "https://www.basketball-reference.com/req/202106291/images/players/reidro01.jpg",
+  "credit_url": "https://www.basketball-reference.com/players/r/reidro01.html"
+ },
+ "Antawn Jamison": {
+  "url": "/static/review-photos/antawn-jamison.jpg",
+  "source_url": "https://www.basketball-reference.com/req/202106291/images/players/jamisan01.jpg",
+  "credit_url": "https://www.basketball-reference.com/players/j/jamisan01.html"
+ },
+ "Vernon Maxwell": {
+  "url": "/static/review-photos/vernon-maxwell.jpg",
+  "source_url": "https://www.basketball-reference.com/req/202106291/images/players/maxweve01.jpg",
+  "credit_url": "https://www.basketball-reference.com/players/m/maxweve01.html"
+ },
+ "Dennis Scott": {
+  "url": "/static/review-photos/dennis-scott.jpg",
+  "source_url": "https://www.basketball-reference.com/req/202106291/images/players/scottde01.jpg",
+  "credit_url": "https://www.basketball-reference.com/players/s/scottde01.html"
+ },
+ "Al Harrington": {
+  "url": "/static/review-photos/al-harrington.jpg",
+  "source_url": "https://www.basketball-reference.com/req/202106291/images/players/harrial01.jpg",
+  "credit_url": "https://www.basketball-reference.com/players/h/harrial01.html"
+ },
+ "Antonio Davis": {
+  "url": "/static/review-photos/antonio-davis.jpg",
+  "source_url": "https://www.basketball-reference.com/req/202106291/images/players/davisan01.jpg",
+  "credit_url": "https://www.basketball-reference.com/players/d/davisan01.html"
+ },
+ "Jamaal Magloire": {
+  "url": "/static/review-photos/jamaal-magloire.jpg",
+  "source_url": "https://www.basketball-reference.com/req/202106291/images/players/magloja01.jpg",
+  "credit_url": "https://www.basketball-reference.com/players/m/magloja01.html"
+ },
+ "Rudy Tomjanovich": {
+  "url": "/static/review-photos/rudy-tomjanovich.jpg",
+  "source_url": "https://www.basketball-reference.com/req/202106291/images/players/tomjaru01.jpg",
+  "credit_url": "https://www.basketball-reference.com/players/t/tomjaru01.html"
+ },
+ "B.J. Armstrong": {
+  "url": "/static/review-photos/b-j-armstrong.jpg",
+  "source_url": "https://www.basketball-reference.com/req/202106291/images/players/armstbj01.jpg",
+  "credit_url": "https://www.basketball-reference.com/players/a/armstbj01.html"
  }
 }

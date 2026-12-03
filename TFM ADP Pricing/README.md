@@ -116,6 +116,14 @@ Optional features need extra secrets:
 | Continue Later email | `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD` | Use a dedicated Gmail account with 2-Step Verification and an app password |
 | Google Sheets export | `EXPORT_SPREADSHEET_ID`, `GOOGLE_SERVICE_ACCOUNT_JSON` | Create an empty spreadsheet and share it with the service account as an editor |
 
+When Sheets is configured, automatic syncing is on by default. Votes, edits,
+admin exclusions and restores update the results spreadsheet, normally within
+30 seconds. The admin page shows the last successful sync, a live spreadsheet
+link and an Auto-sync on/off button. Sync to Sheets runs an immediate refresh.
+The managed result tabs retain their IDs; unrelated tabs are preserved.
+Failed updates retry automatically. The acknowledged snapshot is stored in the
+database, so changes pending during idle sleep are picked up when the app wakes.
+
 ## Players
 
 `players.json` holds the one-time copy of the players. To refresh it before launch, run `python import_players.py`. It stops if the sheet doesn't run from Michael Jordan to Ben Simmons across 313 rows.
@@ -137,6 +145,26 @@ fly ssh console -C "python reset_votes.py --yes"
 ```
 
 ## Good to know
+
+### Pricing and player reviews
+
+Add, Remove and Confirm Price each sync to their own tab in the configured Google spreadsheet: **Players to Add**, **Players to Remove**, and **Players to confirm Price**. Each mode's Overview has **Sync to Sheets**, **Open Google Sheet**, and an independent review auto-sync toggle. Auto-sync normally updates within 30 seconds after responses, edits, deletions, restores or shortlist changes. Reports include player totals and each voter's latest response; blanks remain unanswered and $0 is a real price vote. Confirmation drafts are labelled separately. Existing tab IDs and formatting are preserved on later syncs. Player Pricing and Combined ADP keep their existing export setup.
+
+The admin **Public voting mode** selector switches the public site between **Player pricing**, **Players to Add**, and **Players to Remove**. Open **Player reviews** to manage either shortlist, one player per line, and view Yes / No / Not sure totals. Save the shortlist before selecting **Use this review**. The Remove review uses only your shortlist; it does not automatically include the full ADP.
+
+Overview and Voters show participation for the selected mode. Review modes show their own progress, decisions and voter responses. Pricing-only reports and exports appear in Pricing mode. A person can participate in multiple modes; their answers and participation stay separate. Existing answers determine participation for sessions created before mode tracking was introduced.
+
+In Add, Remove and Confirm Price voter lists, **Delete** removes that person's participation and responses from the selected review only. A reason and confirmation are required. **Deleted voters from this review**, below the list, offers Restore; restoring includes their saved responses again. A deleted name can start a fresh review without restoring the old responses. Active matching names still require their existing session or private resume link. Other modes stay intact. Restoring a deleted entry is blocked if a newer active entry already uses its name in that review.
+
+Finishing an Add, Remove or Confirm Price review opens the voter's summary report automatically, including for people who completed it before the report was introduced. It lists every saved choice with search and editing controls. Price reviews also show the highest and lowest selected prices and support sorting by price. Edit opens that player's card; saving returns to the updated report. Closed reviews remain available as read-only reports. Pricing retains its existing pricing report.
+
+The confirmation report includes a **Price Playbook** for screenshots and sharing. Cards show the voter's Discord name, reviewed count, highest/lowest chosen price and 12 saved player prices per card. Users can choose highest-price, alphabetical or ballot order, browse all cards, save a sharp PNG, or share the image through a supported mobile share menu. Cards regenerate after edits and never include private resume links. Existing completed voters get the same report when they return.
+
+**Players to confirm Price:** in Player reviews, add a player and set three distinct whole-dollar prices ($0–$100). Save players & prices, then select Use this review. Each voter selects exactly one listed price per player and may edit their vote. Overview shows option counts, percentages and the leading price, with tied leaders labelled. Price options lock once that player receives a vote, preserving the meaning of existing selections. These votes do not change the ADP automatically and remain separate from Pricing, Add and Remove votes.
+
+You can save name-only entries as drafts by leaving all three price fields blank. Drafts appear in the admin editor but do not appear on the public ballot. You can also save one or two prices as a draft. Fill all three fields and save to publish a player's options. Prices are sorted from low to high when saved.
+
+Use **Overview → Open voting / Close voting** for the selected mode. Each mode change asks voters to enter their Discord username again. Re-entering the same name in their saved session or through their private resume link keeps earlier answers. Decisions can be edited, and switching modes preserves pricing votes and review decisions. Removing a name from a shortlist archives its decisions; re-adding the same name restores them. Review decisions do not automatically add or remove players from the ADP or change the Combined ADP prices.
 
 - **Secrets:** changing `SESSION_SECRET` signs everyone out and breaks every resume link.
 - **Backups:** export to Google Sheets before closing voting, and keep Fly volume snapshots on.

@@ -28,6 +28,7 @@ const state = {
   voters: [],
   playerSort: { key: 'current_price', dir: -1 },
   voterSort: { key: 'flag_count', dir: -1 },
+  reviewVoterSort: { key: 'answered', dir: -1 },
   charts: {},
   pendingDelete: null,
   currentVoter: null,
@@ -182,13 +183,13 @@ function showTab(name) {
   document.querySelectorAll('.tab-page').forEach((page) => {
     page.hidden = page.id !== `tab-${name}`;
   });
-  const active = name === 'player' ? 'players' : name === 'voter' || name === 'voter-report' ? 'voters' : name;
+  const active = name === 'review-voter' ? 'voters' : name === 'player' ? 'players' : name === 'voter' || name === 'voter-report' ? 'voters' : name;
   document.querySelectorAll('.tab').forEach((tab) => {
     const on = tab.dataset.tab === active;
     tab.classList.toggle('active', on);
     tab.setAttribute('aria-current', on ? 'page' : 'false');
   });
-  $('section-name').textContent = {overview: 'Overview', combined:'Combined ADP', players: 'Player insights', player: 'Player details', voters: 'Voters & review', voter: 'Voter details', 'voter-report':'Voter report', deleted: 'Deleted answers'}[name];
+  $('section-name').textContent = {'review-voter':'Voter review', reviews: 'Player reviews', overview: 'Overview', combined:'Combined ADP', players: 'Player insights', player: 'Player details', voters: 'Voters & review', voter: 'Voter details', 'voter-report':'Voter report', deleted: 'Deleted answers'}[name];
   setStatus('');
 }
 
@@ -197,6 +198,8 @@ async function openTab(name) {
   try {
     if (name === 'overview' || name === 'players' || name === 'combined') {
       await loadResults();
+    } else if (name === 'reviews') {
+      await loadReviews();
     } else if (name === 'voters') {
       await loadVoters();
     } else if (name === 'deleted') {
@@ -241,6 +244,8 @@ async function enterApp() {
 
 async function loadResults() {
   state.data = await api('GET', '/api/admin/players');
+  $('ballot-mode').value = state.data.ballot_mode || 'pricing';
+  applyAdminMode(state.data.ballot_mode || 'pricing');
   $('last-refreshed').textContent = `Updated ${new Date(state.data.generated_at).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}`;
   renderOverview();
   renderPlayersTable();
@@ -281,10 +286,24 @@ function renderOverview() {
     return;
   }
   const open = data.voting_open;
+  $('pricing-overview').hidden = data.ballot_mode !== 'pricing';
+  $('review-overview').hidden = data.ballot_mode === 'pricing';
+  if (data.ballot_mode !== 'pricing') { renderReviewOverview(data); return; }
   $('voting-state').textContent = open ? 'Voting is open' : 'Voting is closed';
   $('voting-state').classList.toggle('closed', !open);
   $('toggle-voting').textContent = open ? 'Close voting' : 'Open voting';
   $('export-sheets').disabled = !data.sheets_ready || state.exporting;
+  $('export-combined').disabled = !data.sheets_ready || state.exporting;
+  const sync = data.sheets_sync || {};
+  $('sheets-auto-sync').disabled = !data.sheets_ready;
+  $('sheets-auto-sync').textContent = `Auto-sync: ${sync.enabled ? 'ON' : 'OFF'}`;
+  $('sheets-auto-sync').setAttribute('aria-pressed', String(Boolean(sync.enabled)));
+  $('sheets-sync-status').textContent = !data.sheets_ready ? 'Connect a results spreadsheet to enable automatic updates.' : sync.error || (sync.enabled ? `New votes and edits sync automatically, usually within 30 seconds. ${sync.last_synced_at ? `Last synced ${timeText(sync.last_synced_at)}.` : 'First sync pending.'}` : 'Automatic updates paused. You can still sync manually.');
+  $('sheets-live-link').hidden = !sync.url;
+  if(sync.url) $('sheets-live-link').href = sync.url;
+  $('open-combined-sheet').hidden = !sync.url;
+  if(sync.url) $('open-combined-sheet').href = sync.url;
+
   $('export-sheets').title = data.sheets_ready ? '' : 'Set EXPORT_SPREADSHEET_ID and the service account first.';
 
   const o = data.overview, d = data.dashboard;
@@ -542,7 +561,10 @@ async function openPlayer(playerId) {
 
 async function loadVoters() {
   const data = await api('GET', '/api/admin/voters');
-  state.voters = data.voters.map((voter) => ({ ...voter, flag_count: voter.flags.length }));
+  renderRemovedReviewVoters(data.removed_voters || [],data.ballot_mode);
+  state.voterMode=data.ballot_mode || 'pricing';
+  applyAdminMode(state.voterMode);
+  state.voters = data.voters.map((voter) => ({ ...voter, flag_count: voter.flags?.length || 0 }));
   const count=state.voters.filter(voter=>voter.flag_count>0).length;
   $('review-badge').textContent=count;
   $('review-badge').hidden=!count;
@@ -550,6 +572,7 @@ async function loadVoters() {
 }
 
 function renderVotersTable() {
+  if(state.voterMode && state.voterMode !== 'pricing') { renderReviewVoters(); return; }
   const query = $('voter-search').value.trim().toLowerCase();
   const filter=$('voter-filter').value;
   const rows = state.voters.filter((row) => row.username.toLowerCase().includes(query) && (
@@ -603,6 +626,7 @@ async function copyVoterResume(id) {
 }
 
 async function openVoter(voterId) {
+  if(state.voterMode && state.voterMode !== 'pricing') return openReviewVoter(voterId);
   try {
   if (state.currentVoter !== voterId) {
     $('voter-difference-filter').value = 'all';
@@ -766,7 +790,7 @@ async function confirmDelete(event) {
     const result = await api('DELETE', request.path, { reason: $('delete-reason').value });
     $('delete-dialog').close();
     await request.after();
-    setStatus(`Deleted as batch ${result.batch_id}. You can restore it from the Deleted tab.`);
+    setStatus(request.successMessage || `Deleted as batch ${result.batch_id}. You can restore it from the Deleted tab.`);
   } catch (err) {
     setText($('delete-error'), err.message);
   } finally {
@@ -817,7 +841,9 @@ async function refreshCurrent() {
   state.loading=true; $('refresh').disabled=true; $('refresh').textContent='Refreshing…';
   setStatus('');
   try {
-    if(state.tab==='voters') await loadVoters();
+    if(state.tab==='reviews') await loadReviews();
+    else if(state.tab==='voters') await loadVoters();
+    else if(state.tab==='review-voter') await openReviewVoter(state.currentVoter);
     else if(state.tab==='voter') { if(await openVoter(state.currentVoter)===false) return; }
     else if(state.tab==='voter-report') { if(await openVoterReport(state.currentVoter)===false) return; }
     else if(state.tab==='deleted') await loadBatches();
@@ -844,11 +870,14 @@ async function exportSheets() {
   const button = $('export-sheets');
   const result = $('export-result');
   button.disabled = true;
+  $('export-combined').disabled = true;
   state.exporting = true;
   setText(result, 'Exporting...');
   try {
     const data = await api('POST', '/api/admin/export/sheets');
-    const link = make('a', { href: data.url, target: '_blank', rel: 'noopener', textContent: 'Open the results spreadsheet' });
+    $('open-combined-sheet').href = data.url;
+    $('open-combined-sheet').hidden = false;
+    const link = make('a', { href: data.url, target: '_blank', rel: 'noopener', textContent: 'Open the Combined ADP spreadsheet' });
     result.replaceChildren('Export finished. ', link);
     result.hidden = false;
   } catch (err) {
@@ -856,10 +885,14 @@ async function exportSheets() {
   } finally {
     state.exporting = false;
     button.disabled = !state.data.sheets_ready;
+    $('export-combined').disabled = !state.data.sheets_ready;
   }
 }
 
 function bindEvents() {
+  bindReviewControls();
+  $('review-toggle-voting').addEventListener('click',toggleVoting);
+  $('review-voter-back').addEventListener('click',()=>openTab('voters'));
   document.querySelectorAll('.theme-toggle').forEach(button=>button.addEventListener('click',toggleTheme));
   window.addEventListener('admin-theme-change',updateThemeControls);
   updateThemeControls();
@@ -897,16 +930,28 @@ function bindEvents() {
   $('report-sort').addEventListener('change', renderVoterReport);
   $('toggle-voting').addEventListener('click', toggleVoting);
   $('export-sheets').addEventListener('click', exportSheets);
+  $('export-combined').addEventListener('click', exportSheets);
+  $('sheets-auto-sync').addEventListener('click', async () => {
+    const button = $('sheets-auto-sync');
+    button.disabled = true;
+    try {
+      await api('PUT', '/api/admin/settings/sheets-sync', {enabled: !state.data.sheets_sync.enabled});
+      await loadResults();
+    } catch(err) { setStatus(err.message); }
+    finally { button.disabled = !state.data.sheets_ready; }
+  });
   $('delete-form').addEventListener('submit', confirmDelete);
   $('delete-cancel').addEventListener('click', () => $('delete-dialog').close());
 }
 
 async function start() {
-  window.Chart.defaults.font.family='-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-  window.Chart.defaults.color='#87929c';
-  window.Chart.defaults.animation=false;
-  bindEvents();
   try {
+    if (window.Chart) {
+      window.Chart.defaults.font.family='-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      window.Chart.defaults.color='#87929c';
+      window.Chart.defaults.animation=false;
+    }
+    bindEvents();
     await enterApp();
   } catch (err) {
     if (err.status !== 401) {
@@ -917,4 +962,241 @@ async function start() {
 }
 
 start();
-setInterval(()=>{if(!document.hidden && ['overview','players','voters','combined'].includes(state.tab)) refreshCurrent();},60000);
+setInterval(()=>{if(!document.hidden && ['overview','players','voters','combined','reviews'].includes(state.tab)) refreshCurrent();},60000);
+
+const reviewDirty = {add:false, remove:false, confirm:false};
+function modeLabel(mode){return {pricing:'Player pricing',add:'Players to Add',remove:'Players to Remove',confirm:'Players to confirm Price'}[mode];}
+async function loadReviews() {
+  const data=await api('GET','/api/admin/reviews');
+  $('ballot-mode').value=data.mode;
+  $('reviews-state').textContent=`Active: ${modeLabel(data.mode)} · Voting ${data.voting_open?'open':'closed'}. Use Overview to open or close voting. Saved decisions remain available when you switch modes.`;
+  renderConfirmEditor(data.confirm,data.confirm_drafts || []);
+  for(const kind of ['add','remove']) {
+    if(!reviewDirty[kind]) $(`${kind}-names`).value=data[kind].map(p=>p.name).join('\n');
+    renderShortlistSummary(kind);
+    const table=$(`${kind}-results`);table.replaceChildren();
+    const head=document.createElement('thead'),tr=document.createElement('tr');
+    for(const text of ['Player','Yes','No','Not sure','Total'])tr.append(make('th',{textContent:text}));
+    head.append(tr);table.append(head);const body=document.createElement('tbody');
+    for(const p of data[kind]) {const row=document.createElement('tr');for(const value of [p.name,p.yes,p.no,p.unsure,p.yes+p.no+p.unsure])row.append(make('td',{textContent:String(value)}));body.append(row);}
+    table.append(body);
+  }
+}
+async function changeBallotMode(mode) {
+  try {await api('PUT','/api/admin/settings/ballot-mode',{mode});await loadReviews();await loadResults();if(state.tab==='voters')await loadVoters();else if(['voter','review-voter','voter-report'].includes(state.tab))await openTab('voters');setStatus('Public voting mode and displayed data updated.');}
+  catch(err){setStatus(err.message);await loadReviews();}
+}
+function bindReviewControls() {
+  bindConfirmControls();
+  bindReviewSheetControls();
+  $('ballot-mode').addEventListener('change',e=>changeBallotMode(e.target.value));
+  for(const kind of ['add','remove']) {
+    $(`${kind}-names`).addEventListener('input',()=>{reviewDirty[kind]=true;renderShortlistSummary(kind);$(`${kind}-message`).textContent='Unsaved changes.';});
+    $(`activate-${kind}`).addEventListener('click',()=>changeBallotMode(kind));
+    $(`save-${kind}-names`).addEventListener('click',async()=>{
+      const button=$(`save-${kind}-names`);button.disabled=true;
+      const submitted=$(`${kind}-names`).value;
+      try {
+        const result=await api('PUT',`/api/admin/reviews/${kind}/players`,{players:submitted.split('\n')});
+        reviewDirty[kind]=$(`${kind}-names`).value!==submitted;await loadReviews();
+        const removed=result.submitted_count-result.count;
+        $(`${kind}-message`).textContent=`Saved ${result.count} ${result.count===1?'player':'players'}. `+
+          (removed?`${removed} duplicate ${removed===1?'entry':'entries'} removed: ${result.duplicates.map(d=>`${d.name} (${d.count} entries)`).join('; ')}. One copy of each name kept.`:'No duplicate names.')+
+          (reviewDirty[kind]?' New edits are not saved yet.':'');
+      }
+      catch(err){$(`${kind}-message`).textContent=err.message;}finally{button.disabled=false;}
+    });
+  }
+}
+
+function renderShortlistSummary(kind) {
+  const groups=new Map();let entries=0;
+  $(`${kind}-names`).value.split('\n').forEach((raw,index)=>{
+    const name=raw.replace(/^\s*\d+[.)]\s*/,'').trim().replace(/\s+/g,' ');
+    if(!name)return;
+    entries++;const key=name.toLowerCase();
+    if(!groups.has(key))groups.set(key,{name,lines:[]});
+    groups.get(key).lines.push(index+1);
+  });
+  const duplicates=[...groups.values()].filter(g=>g.lines.length>1),extra=entries-groups.size;
+  const summary=$(`${kind}-list-summary`);
+  summary.textContent=`${groups.size} unique ${groups.size===1?'player':'players'} · ${entries} ${entries===1?'entry':'entries'}. `+
+    (extra?`${extra} duplicate ${extra===1?'entry':'entries'}: ${duplicates.map(g=>`${g.name} (lines ${g.lines.join(', ')})`).join('; ')}. Saving keeps one copy.`:'No duplicate names.');
+  summary.classList.toggle('shortlist-duplicates',extra>0);
+}
+
+function applyAdminMode(mode) {
+  const pricing=mode==='pricing';
+  for(const name of ['combined','players','deleted'])document.querySelector(`[data-tab="${name}"]`).hidden=!pricing;
+  if(!pricing && ['combined','players','player','deleted'].includes(state.tab))showTab('overview');
+  const page=$('tab-voters');page.querySelector('h1').textContent=pricing?'Voters & review':`${modeLabel(mode)} · Voters`;
+  page.querySelector('.subtitle').textContent=pricing?'Understand participation and investigate unusual patterns.':'Only people who joined or voted in this review are shown.';
+  page.querySelector('.review-notice').hidden=!pricing;
+  const option=$('voter-filter').querySelector('[value="flagged"]');option.disabled=!pricing;
+  if(!pricing && $('voter-filter').value==='flagged')$('voter-filter').value='all';
+  if(!$('review-voter-sort').options.length){
+    const select=$('review-voter-sort');
+    for(const [value,label] of [['','Sort by…'],['answered:-1','Questions answered: most first'],['answered:1','Questions answered: fewest first'],['username:1','Discord name: A–Z'],['username:-1','Discord name: Z–A'],['last_answer:-1','Last answer: newest first'],['last_answer:1','Last answer: oldest first']]){
+      select.append(make('option',{value,textContent:label,disabled:!value}));
+    }
+    select.onchange=()=>{const [key,dir]=select.value.split(':');state.reviewVoterSort={key,dir:Number(dir)};renderVotersTable();};
+    $('voter-filter').after(select);
+  }
+  $('review-voter-sort').hidden=pricing;
+}
+function simpleTable(id, headers, rows) {
+  const head=make('thead',{},[make('tr',{},headers.map(h=>make('th',{textContent:h})))]);
+  const body=make('tbody',{},rows.map(values=>make('tr',{},values.map(value=>make('td',{},[value instanceof Node?value:String(value)])))));
+  if(!rows.length)body.append(emptyTable(headers.length,'No responses yet for this mode.'));
+  $(id).replaceChildren(head,body);
+}
+function renderReviewOverview(data) {
+  const d=data.review_dashboard,label=modeLabel(d.mode);
+  $('review-overview-title').textContent=`${label}, at a glance.`;
+  $('review-voting-state').textContent=data.voting_open?'Voting is open':'Voting is closed';
+  $('review-voting-state').classList.toggle('closed',!data.voting_open);
+  $('review-toggle-voting').textContent=data.voting_open?'Close voting':'Open voting';
+  renderReviewSheetControls(data);
+  $('review-scope').textContent=`${d.total_players} shortlisted players · ${label} responses only`;
+  if(d.mode==='confirm'){renderConfirmOverview(d);return;}
+  $('review-metrics').replaceChildren(metric(number(d.total_voters),'Review voters','Joined or answered this review',()=>openTab('voters')),
+    metric(number(d.total_votes),'Decisions saved','Latest answer per voter and player'),
+    metric(`${d.average_completion}%`,'Average progress',`${d.finished_voters} finished`),
+    metric(number(d.yes),'Yes',d.mode==='add'?'Votes to add players':'Votes to remove players'),
+    metric(number(d.no),'No','Against the proposed change'),metric(number(d.unsure),'Not sure','Undecided responses'));
+  simpleTable('review-overview-results',['Player','Yes','No','Not sure','Total','Yes share'],d.players.map(p=>{const total=p.yes+p.no+p.unsure;return [p.name,p.yes,p.no,p.unsure,total,total?`${Math.round(p.yes/total*100)}%`:'—'];}));
+  $('review-voter-progress').replaceChildren(...d.voters.map(v=>{const link=make('button',{type:'button',className:'link',textContent:v.username});link.onclick=()=>{state.voterMode=d.mode;openReviewVoter(v.id);};return make('div',{className:'completion-row'},[link,progressBar(v.total?v.answered/v.total*100:0),make('b',{textContent:`${v.answered}/${v.total}`})]);}));
+  if(!d.voters.length)$('review-voter-progress').append(make('p',{className:'fine',textContent:'No one has joined this review yet.'}));
+  $('review-recent').replaceChildren(...d.recent_answers.map(v=>make('div',{className:'recent-row'},[make('b',{textContent:v.discord_username}),make('span',{textContent:v.player_name}),make('span',{textContent:reviewDecision(v.choice)})])));
+  if(!d.recent_answers.length)$('review-recent').append(make('p',{className:'fine',textContent:'Waiting for the first review decision.'}));
+  $('review-badge').hidden=true;
+}
+function reviewDecision(choice){if(typeof choice==='number')return `$${choice}`;return {yes:'Yes',no:'No',unsure:'Not sure'}[choice]||'Not reviewed';}
+function renderReviewVoters() {
+  const query=$('voter-search').value.toLowerCase(),filter=$('voter-filter').value;
+  const columns=[{key:'username',label:'Discord name',text:true},{key:'answered',label:'Questions answered'},
+    ...(state.voterMode==='confirm'?[]:[{key:'yes',label:'Yes'},{key:'no',label:'No'},{key:'unsure',label:'Not sure'}]),
+    {key:'last_answer',label:'Last answer',left:true}];
+  if(!columns.some(c=>c.key===state.reviewVoterSort.key))state.reviewVoterSort={key:'answered',dir:-1};
+  if($('review-voter-sort'))$('review-voter-sort').value=`${state.reviewVoterSort.key}:${state.reviewVoterSort.dir}`;
+  const rows=sortRows(state.voters.filter(v=>v.username.toLowerCase().includes(query)&&(filter==='all'||filter==='finished'&&v.finished||filter==='progress'&&v.answered>0&&!v.finished||filter==='empty'&&!v.answered))
+    .map(v=>({...v,last_answer:v.answered?(Date.parse(v.last_seen_at)||null):null})),state.reviewVoterSort,columns);
+  $('voter-count').textContent=`${rows.length} of ${state.voters.length} review voters`;
+  if(state.voterMode==='confirm'){simpleTable('voters-table',['Discord name','Reviewed','Last answer','Responses'],rows.map(v=>{const button=make('button',{type:'button',className:'link',textContent:v.username});button.onclick=()=>openReviewVoter(v.id);const view=make('button',{type:'button',className:'secondary small',textContent:'View prices'});view.onclick=()=>openReviewVoter(v.id);return [button,`${v.answered}/${v.total}`,v.answered?relativeTime(v.last_seen_at):'Not started',make('div',{className:'voter-row-actions'},[view,reviewDeleteButton(v)])];}));}
+  else simpleTable('voters-table',['Discord name','Reviewed','Yes','No','Not sure','Last answer','Responses'],rows.map(v=>{
+    const link=make('button',{type:'button',className:'link',textContent:v.username});link.onclick=()=>openReviewVoter(v.id);
+    const view=make('button',{type:'button',className:'secondary small',textContent:'View decisions'});view.onclick=()=>openReviewVoter(v.id);
+    return [link,`${v.answered}/${v.total}`,v.yes,v.no,v.unsure,v.answered?relativeTime(v.last_seen_at):'Not started',make('div',{className:'voter-row-actions'},[view,reviewDeleteButton(v)])];
+  }));
+  const header=headerRow(columns,state.reviewVoterSort,renderReviewVoters);
+  header.append(make('th',{textContent:'Responses'}));
+  $('voters-table').querySelector('thead').replaceChildren(header);
+  $('voters-table').querySelectorAll('tbody tr').forEach(row=>columns.forEach((column,index)=>{
+    if(row.cells.length===columns.length+1)row.cells[index].classList.toggle('num',!column.text&&!column.left);
+  }));
+  $('voters-table').querySelectorAll('tbody tr').forEach((row,index)=>{
+    if(row.cells.length!==columns.length+1)return;
+    const voter=rows[index],percent=Math.round(voter.total?voter.answered/voter.total*100:0);
+    const progress=make('div',{className:'row-progress'},[
+      make('div',{},[make('strong',{textContent:`${voter.answered}/${voter.total}`}),make('span',{textContent:`${percent}%`})]),
+      progressBar(percent)
+    ]);
+    progress.setAttribute('aria-label',`${voter.answered} of ${voter.total} questions answered, ${percent}% complete`);
+    row.cells[1].replaceChildren(progress);
+    const copy=make('button',{type:'button',className:'secondary small',textContent:'Copy voting link',ariaLabel:`Copy private voting link for ${voter.username}`});
+    copy.onclick=()=>copyVoterResume(voter.id);
+    const actions=row.lastElementChild.querySelector('.voter-row-actions');
+    actions.insertBefore(copy,actions.lastElementChild);
+  });
+}
+async function openReviewVoter(id) {
+  try {
+    const data=await api('GET',`/api/admin/voters/${id}`);
+    if(!data.mode){await loadResults();await openTab('voters');return;}
+    state.currentVoter=id;showTab('review-voter');
+    $('review-voter-title').textContent=data.voter.username;
+    $('review-voter-summary').textContent=`${modeLabel(data.mode)} · ${data.decisions.filter(v=>v.choice!=null).length}/${data.decisions.length} reviewed`;
+    let copy=$('tab-review-voter').querySelector('.review-copy-link');
+    if(!copy){copy=make('button',{type:'button',className:'secondary review-copy-link',textContent:'Copy voting link'});$('review-voter-summary').after(copy);}
+    copy.onclick=()=>copyVoterResume(id);
+    simpleTable('review-voter-decisions',['Player','Decision'],data.decisions.map(v=>[v.player,reviewDecision(v.choice)]));
+  }catch(err){setStatus(err.message);}
+}
+
+function addConfirmEditorRow(player={name:'',prices:['','','']}) {
+  const row=make('div',{className:'confirm-option-row'});
+  const name=make('input',{type:'text',value:player.name,placeholder:'Player name',ariaLabel:'Player name',maxLength:80});
+  row.append(name);
+  for(let i=0;i<3;i++)row.append(make('input',{type:'number',min:0,max:100,step:1,value:String(player.prices[i]??''),placeholder:`Price ${i+1}`,ariaLabel:`Price option ${i+1}`}));
+  const remove=make('button',{type:'button',className:'danger small',textContent:'Remove row'});remove.onclick=()=>{row.remove();reviewDirty.confirm=true;};row.append(remove);
+  row.addEventListener('input',()=>{reviewDirty.confirm=true;});$('confirm-editor-rows').append(row);
+}
+function confirmResultRows(players){return players.map(p=>[p.name,...p.prices.map((price,i)=>`$${price} · ${p.counts[i]} vote${p.counts[i]===1?'':'s'}${p.total?` (${Math.round(p.counts[i]/p.total*100)}%)`:''}`),p.total,p.leaders.length?p.leaders.map(v=>`$${v}`).join(' / ')+(p.leaders.length>1?' · tied':''):'No votes']);}
+function renderConfirmEditor(players=[],drafts=[]) {
+  if(!reviewDirty.confirm){$('confirm-editor-rows').replaceChildren();[...players,...drafts].forEach(addConfirmEditorRow);}
+  simpleTable('confirm-results',['Player','Option 1','Option 2','Option 3','Votes','Leading price'],confirmResultRows(players));
+}
+function bindConfirmControls() {
+  $('confirm-add-row').onclick=()=>{addConfirmEditorRow();reviewDirty.confirm=true;};
+  $('activate-confirm').onclick=()=>changeBallotMode('confirm');
+  $('confirm-save').onclick=async()=>{
+    const button=$('confirm-save');button.disabled=true;
+    try {
+      const players=[...document.querySelectorAll('.confirm-option-row')].map(row=>{const inputs=[...row.querySelectorAll('input')];return {name:inputs[0].value,prices:inputs.slice(1).filter(i=>i.value.trim()!=='').map(i=>Number(i.value))};});
+      await api('PUT','/api/admin/confirm/players',{players});reviewDirty.confirm=false;await loadReviews();$('confirm-message').textContent='Players and three price options saved.';
+    }catch(err){$('confirm-message').textContent=err.message;}finally{button.disabled=false;}
+  };
+}
+function renderConfirmOverview(d) {
+  $('review-metrics').replaceChildren(metric(number(d.total_voters),'Review voters','Joined or answered this price review',()=>openTab('voters')),
+    metric(number(d.total_votes),'Prices selected','One latest choice per voter and player'),metric(`${d.average_completion}%`,'Average progress',`${d.finished_voters} finished`),
+    metric(number(d.total_players),'Players to confirm','Three price options each'));
+  simpleTable('review-overview-results',['Player','Option 1','Option 2','Option 3','Votes','Leading price'],confirmResultRows(d.players));
+  $('review-voter-progress').replaceChildren(...d.voters.map(v=>{const button=make('button',{type:'button',className:'link',textContent:v.username});button.onclick=()=>openReviewVoter(v.id);return make('div',{className:'completion-row'},[button,progressBar(v.total?v.answered/v.total*100:0),make('b',{textContent:`${v.answered}/${v.total}`})]);}));
+  if(!d.voters.length)$('review-voter-progress').textContent='No one has joined this price review yet.';
+  $('review-recent').replaceChildren(...d.recent_answers.map(v=>make('div',{className:'recent-row'},[make('b',{textContent:v.discord_username}),make('span',{textContent:v.player_name}),make('b',{textContent:`$${v.price}`})])));
+  if(!d.recent_answers.length)$('review-recent').textContent='Waiting for the first price selection.';
+  $('review-badge').hidden=true;
+}
+
+function reviewDeleteButton(voter) {
+  const button=make('button',{type:'button',className:'danger small',textContent:'Delete',ariaLabel:`Delete ${voter.username} from this review`});
+  button.onclick=()=>{const mode=state.voterMode;askDelete({title:`Delete ${voter.username} from ${modeLabel(mode)}?`,
+    detail:`This removes this voter and their ${voter.answered} saved response(s) from ${modeLabel(mode)} only. Their votes in other modes stay intact. You can restore them below the voter list.`,
+    confirmLabel:'Delete from this review',reasonLabel:'Reason for deleting this voter',path:`/api/admin/reviews/${mode}/voters/${voter.id}`,
+    successMessage:`Voter removed from ${modeLabel(mode)}. Restore is available below the voter list.`,
+    after:async()=>{await loadResults();await openTab('voters');}});};
+  return button;
+}
+function renderRemovedReviewVoters(rows,mode) {
+  $('review-removed-section').hidden=mode==='pricing'||!rows.length;
+  if(mode==='pricing')return;
+  simpleTable('review-removed-voters',['Discord name','Reason','Deleted','Action'],rows.map(v=>{
+    const button=make('button',{type:'button',className:'secondary small',textContent:'Restore'});
+    button.onclick=async()=>{button.disabled=true;try{await api('POST',`/api/admin/reviews/${mode}/voters/${v.id}/restore`);await loadResults();await loadVoters();setStatus('Voter and saved responses restored for this review.');}catch(err){button.disabled=false;setStatus(err.message);}};
+    return [v.username,v.reason,timeText(v.removed_at),button];
+  }));
+}
+
+function renderReviewSheetControls(data) {
+  const sync=data.review_sheets_sync||{};
+  $('review-export-sheets').disabled=!data.sheets_ready||state.exporting;
+  $('review-auto-sync').disabled=!data.sheets_ready;
+  $('review-auto-sync').textContent=`Auto-sync: ${sync.enabled?'ON':'OFF'}`;
+  $('review-auto-sync').setAttribute('aria-pressed',String(Boolean(sync.enabled)));
+  $('review-sheet-link').hidden=!sync.url;
+  if(sync.url)$('review-sheet-link').href=sync.url;
+  $('review-sheet-status').textContent=sync.error||(!data.sheets_ready?'Connect Google Sheets to sync this review.':`${modeLabel(data.ballot_mode)} has its own spreadsheet tab. ${sync.enabled?'New responses, edits and deletions sync automatically, usually within 30 seconds.':'Automatic review syncing is paused.'}${sync.last_synced_at?` Last synced ${timeText(sync.last_synced_at)}.`:''}`);
+}
+function bindReviewSheetControls() {
+  $('review-export-sheets').onclick=async()=>{
+    const mode=state.data.ballot_mode;state.exporting=true;$('review-export-sheets').disabled=true;$('review-sheet-status').textContent='Syncing this review to Google Sheets...';
+    try {const result=await api('POST',`/api/admin/reviews/${mode}/sheet-sync`);await loadResults();$('review-sheet-link').href=result.url;$('review-sheet-link').hidden=false;setStatus('Review synced. Open Google Sheet to see its tab.');}
+    catch(err){$('review-sheet-status').textContent=err.message;}
+    finally{state.exporting=false;$('review-export-sheets').disabled=!state.data.sheets_ready;}
+  };
+  $('review-auto-sync').onclick=async()=>{
+    try {await api('PUT','/api/admin/settings/review-sheets-sync',{enabled:!state.data.review_sheets_sync?.enabled});await loadResults();}
+    catch(err){setStatus(err.message);}
+  };
+}

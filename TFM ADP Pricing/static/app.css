@@ -642,3 +642,45 @@ body { background:var(--bg); }
 .returning-voter p { font-size:11px; line-height:1.8; margin-top:12px; }
 .returning-voter .secondary { width:100%; margin-top:12px; }
 #username-form .returning-voter label { margin-top:15px; }
+
+.review-main{max-width:960px;margin:60px auto;padding:24px}.review-main h1{font-size:clamp(36px,7vw,64px)}.review-main progress{width:100%;height:8px;accent-color:#67d5e5}.review-player-card{margin:30px 0;padding:clamp(24px,5vw,50px);border:1px solid var(--line);border-radius:26px;background:linear-gradient(125deg,#192d3c,#141d2b);color:#f0f6ff}.review-player-card h2{font-size:clamp(32px,6vw,58px);margin:20px 0 30px}.review-choices{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.review-choices button{padding:22px 12px;font-size:20px}.review-choices [aria-pressed=true]{outline:3px solid #67d5e5}.review-saved{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.review-saved button{display:flex;justify-content:space-between;gap:12px;text-align:left;padding:16px}.review-saved b{white-space:nowrap;color:#67d5e5}@media(max-width:600px){.review-main{margin:24px auto;padding:16px}.review-saved{grid-template-columns:1fr}.review-choices{gap:8px}.review-choices button{font-size:16px}}
+
+.review-player-heading{display:grid;grid-template-columns:220px minmax(0,1fr);align-items:center;gap:32px;margin-bottom:28px}.review-photo-frame{height:220px;position:relative;display:grid;place-items:center;overflow:hidden;border-radius:20px;background:linear-gradient(145deg,#284454,#1a2637)}.review-photo-frame img{width:100%;height:100%;object-fit:contain;position:absolute;inset:0}.review-photo-fallback{font-size:70px;opacity:.4}.review-photo-frame a{position:absolute;bottom:6px;right:8px;font-size:11px;color:white;background:#10161fcc;padding:3px 7px;border-radius:5px;z-index:1}.review-player-heading h2{margin-bottom:0;font-size:clamp(28px,4.5vw,52px);overflow-wrap:anywhere}@media(max-width:600px){.review-player-heading{grid-template-columns:1fr;gap:18px}.review-photo-frame{width:180px;height:180px;margin:auto}.review-player-heading h2{margin-top:12px}.review-player-heading p{margin-top:0}}
+
+.review-report-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:14px;margin:28px 0}.review-report-metric{display:flex;flex-direction:column;gap:12px;padding:22px;border:1px solid var(--line);border-radius:18px;background:var(--panel)}.review-report-metric span{font-size:14px;color:var(--muted)}.review-report-metric b{font-size:32px}.review-report-actions,.review-report-filters{display:flex;flex-wrap:wrap;gap:12px;margin:20px 0}.review-report-filters input{flex:1;min-width:160px}.review-report-filters select{padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--text);font:inherit}.review-report-rows{border:1px solid var(--line);border-radius:20px;overflow:hidden;background:var(--panel)}.review-report-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(80px,auto) auto;gap:20px;align-items:center;padding:20px;border-bottom:1px solid var(--line)}.review-report-row:last-child{border-bottom:0}.review-report-row small{display:block;margin-top:8px;color:var(--muted);font-size:13px}.review-report-choice{color:var(--ok);font-size:20px;text-align:right}.review-report-row button{padding:10px 18px}@media(max-width:600px){.review-report-row{gap:12px;padding:16px}.review-report-row b{font-size:15px}.review-report-row small{font-size:11px}.review-report-row button{padding:9px 12px}.review-report-metric{padding:16px}.review-report-metric b{font-size:27px}.review-report-filters select{width:100%}}
+
+.review-report-metrics.three-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:600px){.three-metrics .review-report-metric{padding:14px 10px}.three-metrics .review-report-metric span{font-size:12px}.three-metrics .review-report-metric b{font-size:23px}}
+
+/* Price-confirmation finish screen and screenshot cards. */
+.price-playbook .review-main{max-width:1120px}
+.price-playbook #review-report-title{font-family:var(--display);text-transform:uppercase;letter-spacing:.01em;line-height:1.04;max-width:850px}
+.price-playbook .review-report-metric{background:linear-gradient(135deg,var(--panel),var(--panel-2));border-top:2px solid #69dcca}
+.price-playbook .review-report-metric b{font-variant-numeric:tabular-nums}
+.playbook-share{margin:36px 0;padding:28px;border:1px solid var(--line);border-radius:26px;background:var(--panel)}
+.playbook-share-heading{display:flex;justify-content:space-between;align-items:center;gap:18px;margin-bottom:24px}
+.playbook-share-heading h2{font-size:clamp(26px,4vw,38px);margin:6px 0}
+.playbook-share-heading p{margin:6px 0}
+.playbook-share select{max-width:100%;padding:12px;background:var(--panel-2);color:var(--text);border:1px solid var(--line);border-radius:10px;font:inherit}
+.playbook-share canvas{display:block;width:100%;max-width:660px;height:auto;margin:auto;border-radius:16px;box-shadow:0 18px 44px #0003}
+.playbook-navigation{display:flex;align-items:center;justify-content:space-between;gap:8px;max-width:660px;margin:22px auto}
+.playbook-navigation span{color:var(--muted);font-size:14px;white-space:nowrap}
+.playbook-downloads{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
+.playbook-share>[role=status]{text-align:center;margin-bottom:0}
+.price-playbook .review-report-rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;border:0;border-radius:0;background:transparent}
+.price-playbook .review-report-row{position:relative;padding:20px 16px 20px 44px;border:1px solid var(--line);border-radius:16px;background:var(--panel);gap:12px}
+.price-playbook .review-report-row::before{content:attr(data-rank);position:absolute;left:12px;top:24px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.price-playbook .review-report-row small{font-size:11px;line-height:1.5}
+.price-playbook .review-report-choice{color:#69dcca;font-variant-numeric:tabular-nums}
+[data-theme=light] .price-playbook .review-report-choice{color:#16685c}
+@media(max-width:700px){
+  .price-playbook .review-main{padding:18px;margin-top:72px}
+  .playbook-share{padding:14px;border-radius:20px;margin:24px 0}
+  .playbook-share-heading{display:block;margin-bottom:18px}
+  .playbook-share-heading select{width:100%;margin-top:12px}
+  .playbook-share canvas{border-radius:10px}
+  .playbook-navigation button{font-size:13px;padding:10px}
+  .playbook-navigation span{font-size:12px}
+  .playbook-downloads button{flex:1;min-width:130px;font-size:14px;padding:14px}
+  .price-playbook .review-report-rows{grid-template-columns:1fr}
+  .price-playbook .review-report-row{grid-template-columns:minmax(0,1fr) auto auto;padding-left:40px}
+}

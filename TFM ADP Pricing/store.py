@@ -59,6 +59,56 @@ CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS review_candidates (
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('add', 'remove')),
+    name TEXT NOT NULL,
+    name_key TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    active INTEGER NOT NULL DEFAULT 1,
+    UNIQUE(kind, name_key)
+);
+CREATE TABLE IF NOT EXISTS review_votes (
+    voter_id INTEGER NOT NULL REFERENCES voters(id),
+    candidate_id INTEGER NOT NULL REFERENCES review_candidates(id),
+    choice TEXT NOT NULL CHECK (choice IN ('yes', 'no', 'unsure')),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY(voter_id, candidate_id)
+);
+CREATE TABLE IF NOT EXISTS voter_modes (
+    voter_id INTEGER NOT NULL REFERENCES voters(id),
+    mode TEXT NOT NULL CHECK(mode IN ('pricing','add','remove')),
+    joined_at TEXT NOT NULL,
+    PRIMARY KEY(voter_id,mode)
+);
+CREATE TABLE IF NOT EXISTS confirm_candidates (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    name_key TEXT NOT NULL UNIQUE,
+    prices_json TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    active INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS confirm_votes (
+    voter_id INTEGER NOT NULL REFERENCES voters(id),
+    candidate_id INTEGER NOT NULL REFERENCES confirm_candidates(id),
+    price INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY(voter_id,candidate_id)
+);
+CREATE TABLE IF NOT EXISTS confirm_members (
+    voter_id INTEGER PRIMARY KEY REFERENCES voters(id),
+    joined_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS review_removals (
+    voter_id INTEGER NOT NULL REFERENCES voters(id),
+    mode TEXT NOT NULL CHECK(mode IN ('add','remove','confirm')),
+    reason TEXT NOT NULL,
+    removed_at TEXT NOT NULL,
+    PRIMARY KEY(voter_id,mode)
+);
 """
 
 
@@ -129,6 +179,131 @@ class Store:
     def voting_open(self):
         return self.get_setting('voting_open', '0') == '1'
 
+    def ballot_mode(self):
+        return self.get_setting('ballot_mode', 'pricing')
+
+    def join_mode(self, voter_id, mode):
+        with self.db:
+            if mode == 'confirm':
+                self.db.execute('INSERT OR IGNORE INTO confirm_members(voter_id,joined_at) VALUES(?,?)', (voter_id,self._clock()))
+                return
+            self.db.execute('INSERT OR IGNORE INTO voter_modes(voter_id,mode,joined_at) VALUES(?,?,?)',
+                            (voter_id, mode, self._clock()))
+
+    def mode_voters(self, mode):
+        if mode == 'confirm':
+            return self.db.execute('''SELECT v.* FROM voters v WHERE v.removed_batch_id IS NULL AND (
+                EXISTS(SELECT 1 FROM confirm_members m WHERE m.voter_id=v.id) OR
+                EXISTS(SELECT 1 FROM confirm_votes x WHERE x.voter_id=v.id))
+                AND NOT EXISTS(SELECT 1 FROM review_removals e WHERE e.voter_id=v.id AND e.mode='confirm') ORDER BY v.id''').fetchall()
+        return self.db.execute('''SELECT v.* FROM voters v WHERE v.removed_batch_id IS NULL AND (
+            EXISTS(SELECT 1 FROM voter_modes m WHERE m.voter_id=v.id AND m.mode=?) OR
+            (?='pricing' AND EXISTS(SELECT 1 FROM votes x WHERE x.voter_id=v.id)) OR
+            EXISTS(SELECT 1 FROM review_votes r JOIN review_candidates c ON c.id=r.candidate_id
+                   WHERE r.voter_id=v.id AND c.kind=?))
+            AND NOT EXISTS(SELECT 1 FROM review_removals e WHERE e.voter_id=v.id AND e.mode=?) ORDER BY v.id''', (mode, mode, mode, mode)).fetchall()
+
+    def review_removed(self, voter_id, mode):
+        return self.db.execute('SELECT 1 FROM review_removals WHERE voter_id=? AND mode=?',(voter_id,mode)).fetchone() is not None
+
+    def removed_review_voters(self, mode):
+        return [dict(r) for r in self.db.execute('''SELECT e.voter_id AS id,v.discord_username AS username,e.reason,e.removed_at
+            FROM review_removals e JOIN voters v ON v.id=e.voter_id WHERE e.mode=? AND v.removed_batch_id IS NULL
+            ORDER BY e.removed_at DESC''',(mode,))]
+
+    def remove_review_voter(self, voter_id, mode, reason):
+        with self.db:
+            self.db.execute('INSERT INTO review_removals(voter_id,mode,reason,removed_at) VALUES(?,?,?,?)',
+                            (voter_id,mode,reason,self._clock()))
+
+    def restore_review_voter(self, voter_id, mode):
+        with self.db:
+            return self.db.execute('DELETE FROM review_removals WHERE voter_id=? AND mode=?',(voter_id,mode)).rowcount
+
+    def mode_review_votes(self, mode):
+        return self.db.execute('''SELECT r.*,c.name AS player_name,v.discord_username
+            FROM review_votes r JOIN review_candidates c ON c.id=r.candidate_id
+            JOIN voters v ON v.id=r.voter_id
+            WHERE c.kind=? AND c.active=1 AND v.removed_batch_id IS NULL
+            AND NOT EXISTS(SELECT 1 FROM review_removals e WHERE e.voter_id=v.id AND e.mode=c.kind)''', (mode,)).fetchall()
+
+    def seed_reviews(self, names):
+        if self.get_setting('reviews_seeded'):
+            return
+        with self.db:
+            self._replace_review_candidates('add', names)
+            self.db.execute("INSERT INTO settings(key,value) VALUES('reviews_seeded','1')")
+
+    def _replace_review_candidates(self, kind, names):
+        self.db.execute('UPDATE review_candidates SET active=0 WHERE kind=?', (kind,))
+        for position, name in enumerate(names):
+            self.db.execute(
+                'INSERT INTO review_candidates(kind,name,name_key,position,active) VALUES(?,?,?,?,1) '
+                'ON CONFLICT(kind,name_key) DO UPDATE SET name=excluded.name,position=excluded.position,active=1',
+                (kind, name, name.casefold(), position))
+
+    def replace_review_candidates(self, kind, names):
+        with self.db:
+            self._replace_review_candidates(kind, names)
+
+    def review_candidates(self, kind):
+        if kind == 'confirm':
+            return [dict(r, prices=json.loads(r['prices_json'])) for r in self.db.execute(
+                'SELECT * FROM confirm_candidates WHERE active=1 ORDER BY position,id')]
+        return self.db.execute('SELECT * FROM review_candidates WHERE kind=? AND active=1 ORDER BY position,id', (kind,)).fetchall()
+
+    def replace_confirm_candidates(self, players):
+        with self.db:
+            self.db.execute('UPDATE confirm_candidates SET active=0')
+            for position, player in enumerate(players):
+                self.db.execute('''INSERT INTO confirm_candidates(name,name_key,prices_json,position,active) VALUES(?,?,?,?,?)
+                    ON CONFLICT(name_key) DO UPDATE SET name=excluded.name,prices_json=excluded.prices_json,position=excluded.position,active=excluded.active''',
+                    (player['name'],player['name'].casefold(),json.dumps(player['prices']),position,1 if len(player['prices'])==3 else 2))
+
+    def confirm_drafts(self):
+        return [dict(r,prices=json.loads(r['prices_json'])) for r in self.db.execute('SELECT * FROM confirm_candidates WHERE active=2 ORDER BY position,id')]
+
+    def confirm_answers(self, voter_id):
+        return {r['candidate_id']:r['price'] for r in self.db.execute('SELECT candidate_id,price FROM confirm_votes WHERE voter_id=?',(voter_id,))}
+
+    def confirm_votes(self):
+        return [dict(r) for r in self.db.execute('''SELECT x.*,c.name AS player_name,v.discord_username
+            FROM confirm_votes x JOIN confirm_candidates c ON c.id=x.candidate_id JOIN voters v ON v.id=x.voter_id
+            WHERE c.active=1 AND v.removed_batch_id IS NULL
+            AND NOT EXISTS(SELECT 1 FROM review_removals e WHERE e.voter_id=v.id AND e.mode='confirm')''')]
+
+    def save_confirm_vote(self, voter_id, candidate_id, price):
+        now=self._clock()
+        with self.db:
+            self.db.execute('''INSERT INTO confirm_votes(voter_id,candidate_id,price,created_at,updated_at) VALUES(?,?,?,?,?)
+                ON CONFLICT(voter_id,candidate_id) DO UPDATE SET price=excluded.price,updated_at=excluded.updated_at''',
+                (voter_id,candidate_id,price,now,now))
+
+    def review_answers(self, voter_id):
+        return {r['candidate_id']: r['choice'] for r in self.db.execute(
+            'SELECT candidate_id,choice FROM review_votes WHERE voter_id=?', (voter_id,))}
+
+    def save_review_vote(self, voter_id, candidate_id, choice):
+        now = self._clock()
+        with self.db:
+            self.db.execute(
+                'INSERT INTO review_votes(voter_id,candidate_id,choice,created_at,updated_at) VALUES(?,?,?,?,?) '
+                'ON CONFLICT(voter_id,candidate_id) DO UPDATE SET choice=excluded.choice,updated_at=excluded.updated_at',
+                (voter_id, candidate_id, choice, now, now))
+
+    def review_results(self, kind):
+        counts = self.db.execute(
+            'SELECT rv.candidate_id,rv.choice,COUNT(*) AS total FROM review_votes rv '
+            'JOIN voters v ON v.id=rv.voter_id JOIN review_candidates c ON c.id=rv.candidate_id WHERE v.removed_batch_id IS NULL '
+            'AND NOT EXISTS(SELECT 1 FROM review_removals e WHERE e.voter_id=v.id AND e.mode=c.kind) '
+            'GROUP BY rv.candidate_id,rv.choice').fetchall()
+        by_id = {}
+        for row in counts:
+            by_id.setdefault(row['candidate_id'], {})[row['choice']] = row['total']
+        return [dict(id=p['id'], name=p['name'], yes=by_id.get(p['id'], {}).get('yes', 0),
+                     no=by_id.get(p['id'], {}).get('no', 0), unsure=by_id.get(p['id'], {}).get('unsure', 0))
+                for p in self.review_candidates(kind)]
+
     def admin_nonce(self):
         nonce = self.get_setting('admin_session_nonce')
         if nonce is None:
@@ -155,6 +330,7 @@ class Store:
                 'UPDATE voters SET session_token_hash = ? WHERE id = ?',
                 (session_hash_for(voter_id), voter_id),
             )
+        self.join_mode(voter_id, self.ballot_mode())
         return self.voter(voter_id)
 
     def voter(self, voter_id):
@@ -318,6 +494,6 @@ class Store:
         with self.db:
             self.db.execute('UPDATE voters SET removed_batch_id=NULL')
             counts = {}
-            for table in ('votes', 'deletion_batches', 'voters', 'admin_actions'):
+            for table in ('review_removals', 'confirm_members', 'confirm_votes', 'voter_modes', 'review_votes', 'votes', 'deletion_batches', 'voters', 'admin_actions'):
                 counts[table] = self.db.execute(f'DELETE FROM {table}').rowcount
         return counts
