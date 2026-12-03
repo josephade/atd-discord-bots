@@ -47,6 +47,7 @@ from config import (ATD_CHAT_CHANNEL_ID, DISCORD_TOKEN,
                     TRUSTED_BOT_IDS)
 from draft import DraftState, HISTORY_FILE, build_snake_order, reroll_from_round, state_file, _state_dir
 from adp import ADP_MAP
+from stallers import rank_stallers
 from theme_clock import ThemeClocks
 
 # ── Logging ───────────────────────────────────────────────────────────────────
@@ -126,6 +127,9 @@ class DraftSession:
         self.processing_picks:   set  = set()
         self.processed_msg_ids:  set  = set()  # prevents duplicate pick processing for same message
         self.pending_timer_start: bool = False
+        self.clock_start_lock = asyncio.Lock()
+        self.clock_restored: bool = False
+        self.clock_restoring: bool = False
 
     @property
     def channel(self) -> discord.TextChannel | None:
@@ -134,6 +138,7 @@ class DraftSession:
 
 # Registry: channel_id → DraftSession
 _sessions: dict[int, DraftSession] = {}
+_missed_scanner_task = None
 
 
 def _get_session(channel_id: int) -> DraftSession:
@@ -150,7 +155,7 @@ _theme_clocks = ThemeClocks(bot, _sessions)
 async def _anonymous_command_guard(ctx):
     session = _sessions.get(_draft_channel_id(ctx.channel.id))
     if session and session.draft.mode in ('anon', 'partner'):
-        allowed = {'timermode', 'timerlink', 'timerunlink', 'timerstatus', 'timerhelp', 'timerskip', 'timeron', 'timeradminchannel'}
+        allowed = {'timermode', 'timerlink', 'timerunlink', 'timerstatus', 'timerboard', 'timerhelp', 'timerskip', 'timeron', 'timeradminchannel'}
         if ctx.command.name not in allowed:
             raise commands.CheckFailure('This anonymous draft is controlled by Theme Bot. Use its pause/resume and picking commands.')
     return True
@@ -304,6 +309,8 @@ def _build_draft_recap(s: DraftSession) -> discord.Embed:
         picks        = team.get("picks", [])
         pick_numbers = team.get("pick_numbers", [])
         for pick_raw, pick_num in zip(picks, pick_numbers):
+            if pick_num <= 0:  # Forced starters have no live pick number.
+                continue
             player_name = _extract_player_name(pick_raw)
             adp = ADP_MAP.get(player_name.lower())
             if adp is None:
@@ -399,6 +406,14 @@ def _dm_enabled(user_id: int) -> bool:
     return _load_dm_prefs().get(str(user_id), False)
 
 
+def _paused_clock_note(draft):
+    resume_at = getattr(draft, 'pause_resume_at', None)
+    if resume_at:
+        stamp = int(datetime.fromisoformat(resume_at).timestamp())
+        return f'Timers are paused. Countdown resumes at **10:00 AM ET** (<t:{stamp}:F> / <t:{stamp}:R>). Picks can continue.'
+    return 'Timers are paused. Picks can continue with no countdown or automatic skips.'
+
+
 async def _dm_team(s: DraftSession, team: dict, deadline_ts: int, header: str):
     """DM every opted-in GM on `team` that it's their turn to pick."""
     prefs = _load_dm_prefs()
@@ -410,12 +425,14 @@ async def _dm_team(s: DraftSession, team: dict, deadline_ts: int, header: str):
     link = (f"https://discord.com/channels/{channel.guild.id}/{channel.id}"
             if channel and channel.guild else None)
     location = f"[{channel.name}]({link})" if link else "your draft channel"
+    clock_note = (_paused_clock_note(s.draft) if deadline_ts is None
+                  else f"⏱️ Pick deadline: <t:{deadline_ts}:R>")
 
     embed = discord.Embed(
         title=header,
         description=(
             f"**{team['name']}** — it's your turn to pick!\n\n"
-            f"⏱️ Pick deadline: <t:{deadline_ts}:R>\n\n"
+            f"{clock_note}\n\n"
             f"Type your pick in {location}:\n"
             f"{_pick_format(s)}"
         ),
@@ -439,7 +456,7 @@ async def _dm_team(s: DraftSession, team: dict, deadline_ts: int, header: str):
 #           14. :Pacers: Marc Gasol 2012-13
 #           14. Marc Gasol 2012-13
 _PICK_RE = re.compile(
-    r'^(\d+)\s*\.\s+'
+    r'^(\d+)\s*[.:]\s*'
     r'(?:<a?:[^:]+:\d+>|:[^:\s]+:|[\U0001F000-\U0001FFFF\U00002600-\U000027BF⌀-⛿✀-➿︀-️]+)?\s*'
     r'(.+)$',
     re.IGNORECASE,
@@ -468,11 +485,11 @@ _LOTTO_LINE_RE = re.compile(
     r'(.*)',                 # rest of line (mentions extracted separately)
 )
 
-# Matches prices in roundless pick messages: $42, ($42), (42), 42$
+# Signed prices: $42, $-1, -$1, (-1), -1$, including Unicode minus.
 _PRICE_RE = re.compile(
-    r'\(?(-?\$\d+(?:\.\d+)?)\)?'
-    r'|\((\d+(?:\.\d+)?)\)'
-    r'|\b(\d+(?:\.\d+)?)\$'
+    r'\(?([-−]?\$\s*[-−]?\d+(?:\.\d+)?)\)?'
+    r'|\(([-−]?\d+(?:\.\d+)?)\)'
+    r'|(?<![\w.])([-−]?\d+(?:\.\d+)?)\$'
 )
 
 # Matches a trailing lock marker on a pick message (SBL mode): 🔒, a custom
@@ -503,7 +520,7 @@ def _extract_price(raw: str) -> int | None:
         return None
     digits = (m.group(1) or m.group(2) or m.group(3) or "0")
     try:
-        return int(float(digits.replace("$", "")))
+        return int(float(digits.replace("$", "").replace('−', '-').replace(' ', '')))
     except ValueError:
         return None
 
@@ -559,8 +576,13 @@ def _pick_title(s: DraftSession) -> str:
     return f"Round {s.draft.round_number} of {ROUNDS}  -  Pick {s.draft.overall_pick}"
 
 
+def _requires_pick_price(draft):
+    return (draft.mode == 'snake+budget' or draft.order_mode == 'roundless'
+            or draft.budget_max is not None)
+
+
 def _pick_format(s: DraftSession) -> str:
-    if s.draft.order_mode == "roundless":
+    if _requires_pick_price(s.draft):
         return f"`{s.draft.overall_pick}. :YourEmoji: Player Name $Price Year`"
     return f"`{s.draft.overall_pick}. :YourEmoji: Player Name Year`"
 
@@ -609,22 +631,30 @@ async def _ping_current(s: DraftSession, remaining: int = None):
         s.draft.overall_pick, team["name"], duration // 60,
     )
 
-    deadline_ts = int(datetime.now(timezone.utc).timestamp()) + duration
+    deadline_ts = (None if getattr(s.draft, 'manual_timer_pause', False)
+                   else int(datetime.now(timezone.utc).timestamp()) + duration)
+    clock_note = (_paused_clock_note(s.draft) if deadline_ts is None
+                  else f"⏱️ Pick deadline: <t:{deadline_ts}:R>")
     embed = discord.Embed(
         title=_pick_title(s),
         description=(
             f"{_team_mentions(team)} it's your turn!\n\n"
-            f"⏱️ Pick deadline: <t:{deadline_ts}:R>\n\n"
+            f"{clock_note}\n\n"
             f"Type your pick in this channel:\n"
             f"{_pick_format(s)}"
         ),
         color=discord.Color.green(),
     )
-    embed.set_footer(text="Use !timerskip to pass (costs 5 min on future picks).")
+    embed.set_footer(text=("Picks continue. No countdown while timers are paused."
+                           if deadline_ts is None else "Use !timerskip to pass (costs 5 min on future picks)."))
+    if team.get('emoji'):
+        embed.add_field(name='Team', value=team['emoji'], inline=True)
     s.ping_time          = datetime.now(timezone.utc)
     s.challenge_count    = 0
     s.challenged_msg_ids = set()
     s.active_ping = await s.channel.send(content=_team_mentions(team), embed=embed)
+    s.draft.turn_ping_time = s.active_ping.created_at.isoformat()
+    s.draft.save(s.channel_id)
     await _dm_team(s, team, deadline_ts, _pick_title(s))
 
 
@@ -638,11 +668,14 @@ async def _delete_active_ping(s: DraftSession):
     s.active_ping    = None
     s.active_warning = None
     s.ping_time          = None
+    s.draft.turn_ping_time = None
     s.challenge_count    = 0
     s.challenged_msg_ids = set()
 
 
 async def _auto_pause_for_window(s: DraftSession, remaining: float, next_up: bool = False):
+    if getattr(s.draft, 'manual_timer_pause', False):
+        return
     team      = s.draft.current_team
     if not team:
         return
@@ -669,6 +702,8 @@ async def _auto_pause_for_window(s: DraftSession, remaining: float, next_up: boo
             color=discord.Color.dark_gray(),
         )
         embed.set_footer(text="Use !timerskip to pass (costs 5 min on future picks).")
+        if team.get('emoji'):
+            embed.add_field(name='Team', value=team['emoji'], inline=True)
         s.active_ping = await channel.send(content=_team_mentions(team), embed=embed)
         deadline_ts = int(datetime.now(timezone.utc).timestamp()) + int(_secs_until_open()) + remaining
         await _dm_team(s, team, deadline_ts, _pick_title(s))
@@ -683,7 +718,7 @@ async def _auto_pause_for_window(s: DraftSession, remaining: float, next_up: boo
 
 async def _window_resume_task(s: DraftSession, sleep_secs: float):
     await asyncio.sleep(sleep_secs)
-    if s.draft.state != "window_paused":
+    if s.draft.state != "window_paused" or getattr(s.draft, 'manual_timer_pause', False):
         return
     team = s.draft.current_team
     if not team:
@@ -693,6 +728,7 @@ async def _window_resume_task(s: DraftSession, sleep_secs: float):
                  or s.draft.effective_timer(s.draft.round_number, s.draft.current_team_idx))
     s.draft.state            = "active"
     s.draft.timer_start      = datetime.now(timezone.utc).isoformat()
+    s.draft.timer_deadline = (datetime.fromisoformat(s.draft.timer_start) + timedelta(seconds=remaining)).isoformat()
     s.draft.paused_remaining = None
     s.draft.save(s.channel_id)
 
@@ -713,6 +749,8 @@ async def _window_resume_task(s: DraftSession, sleep_secs: float):
         color=discord.Color.green(),
     )
     embed.set_footer(text="Use !timerskip to pass (costs 5 min on future picks).")
+    if team.get('emoji'):
+        embed.add_field(name='Team', value=team['emoji'], inline=True)
     s.active_ping = await channel.send(
         content=f"☀️ **Draft window open!** {_team_mentions(team)}", embed=embed
     )
@@ -724,6 +762,8 @@ async def _timer_loop(s: DraftSession, duration: int, user_ids: list[int]):
     channel = s.channel
     loop    = asyncio.get_event_loop()
     start   = loop.time()
+    clock_pick = s.draft.overall_pick
+    clock_started = s.draft.timer_start
 
     def _elapsed() -> float:
         return loop.time() - start
@@ -734,12 +774,17 @@ async def _timer_loop(s: DraftSession, duration: int, user_ids: list[int]):
     def _still_their_turn() -> bool:
         return (
             s.draft.state == "active"
+            and not getattr(s.draft, 'manual_timer_pause', False)
+            and s.draft.overall_pick == clock_pick
+            and s.draft.timer_start == clock_started
             and s.draft.current_team is not None
             and any(uid in s.draft.current_team["user_ids"] for uid in user_ids)
         )
 
     async def _checked_sleep(target_elapsed: float) -> bool:
         while True:
+            if not _still_their_turn():
+                return False
             rem_sleep = target_elapsed - _elapsed()
             if rem_sleep <= 0:
                 return True
@@ -775,7 +820,58 @@ async def _timer_loop(s: DraftSession, duration: int, user_ids: list[int]):
         await _do_skip(s, auto=True)
 
 
+async def _reject_paused_challenge(s, send):
+    # Challenges remain available while the clock is frozen.
+    return False
+
+
+def _challenge_message_error(s, ref_msg):
+    if ref_msg.author.id not in s.draft.current_team['user_ids']:
+        return 'Reply to a message from the GM currently on the clock.'
+    ping_time = s.ping_time
+    if ping_time is None and getattr(s.draft, 'turn_ping_time', None):
+        ping_time = datetime.fromisoformat(s.draft.turn_ping_time)
+    if ping_time is None and s.draft.timer_start:
+        ping_time = datetime.fromisoformat(s.draft.timer_start)
+    if ping_time is None:
+        return 'I cannot verify the pick ping time for this turn. Ask a commissioner to refresh the pick prompt.'
+    if ref_msg.created_at <= ping_time:
+        return 'The GM typed that message before they were pinged to pick.'
+    if ref_msg.id in s.challenged_msg_ids:
+        return 'That message has already been challenged.'
+    return None
+
+
+def _clock_remaining(draft, now=None):
+    """Use the running deadline, including challenged and resumed clocks."""
+    if not draft.timer_start:
+        return None
+    now = now or datetime.now(timezone.utc)
+    started = datetime.fromisoformat(draft.timer_start)
+    deadline = getattr(draft, 'timer_deadline', None)
+    if deadline and datetime.fromisoformat(deadline) >= started:
+        return max(0.0, (datetime.fromisoformat(deadline) - now).total_seconds())
+    duration = draft.effective_timer(draft.round_number, draft.current_team_idx)
+    return max(0.0, duration - (now - started).total_seconds())
+
+
 async def _process_challenge(s: DraftSession, challenger_mention: str, challenger_name: str):
+    # The watchdog must not restart the clock between cancellation and
+    # publishing the replacement challenge prompt (both await Discord).
+    was_pending = getattr(s, 'pending_timer_start', False)
+    s.pending_timer_start = True
+    try:
+        await _process_challenge_inner(s, challenger_mention, challenger_name)
+    finally:
+        s.pending_timer_start = was_pending
+
+
+async def _process_challenge_inner(s: DraftSession, challenger_mention: str, challenger_name: str):
+    if await _reject_paused_challenge(s, s.channel.send):
+        return
+    clock_paused = (getattr(s.draft, 'manual_timer_pause', False)
+                    or s.draft.state in ('paused', 'window_paused'))
+    remaining = s.draft.paused_remaining if clock_paused else _clock_remaining(s.draft)
     s.challenge_count += 1
     team    = s.draft.current_team
     channel = s.channel
@@ -792,27 +888,36 @@ async def _process_challenge(s: DraftSession, challenger_mention: str, challenge
         "timestamp":     datetime.now(timezone.utc).isoformat(),
     })
 
+    if remaining is not None and remaining < 600:
+        await channel.send(
+            f"⚡ **Challenge!** {challenger_mention} challenged {_team_mentions(team)} — "
+            "**under 10 minutes remained, so this turn is skipped immediately.**"
+        )
+        s.challenge_count = 0
+        await _do_skip(s, auto=not clock_paused)
+        return
+
     if s.challenge_count >= 3:
         await channel.send(
             f"⚡ **Challenge #{s.challenge_count}!** {challenger_mention} challenged "
             f"{_team_mentions(team)} — **3 challenges reached, skipping immediately!**"
         )
         s.challenge_count = 0
-        await _do_skip(s, auto=True)
+        await _do_skip(s, auto=not clock_paused)
         return
 
-    if s.draft.state == "window_paused":
+    if clock_paused:
         # Don't start a live timer while the window's closed — that would run
         # a real pick-clock during closed hours alongside the still-sleeping
         # _window_resume_task. Just record the challenge and cap the time
         # that gets restored so the reduced clock kicks in automatically when
         # the window reopens.
-        s.draft.paused_remaining = min(s.draft.paused_remaining or 600, 600)
+        s.draft.paused_remaining = min(remaining if remaining is not None else 600, 600)
         s.draft.save(s.channel_id)
         await channel.send(
             f"⚡ **Challenge #{s.challenge_count}!** {challenger_mention} challenged "
-            f"{_team_mentions(team)} — draft window is closed, so the reduced "
-            f"**10 min** timer will start when it reopens at **10:00 AM ET**."
+            f"{_team_mentions(team)} — timers are off. Their remaining time is now "
+            f"**10 minutes**, starting when timers resume."
         )
         return
 
@@ -842,23 +947,37 @@ async def _process_challenge(s: DraftSession, challenger_mention: str, challenge
         color=discord.Color.red(),
     )
     embed.set_footer(text="Use !timerskip to pass (costs 5 min on future picks).")
+    if team.get('emoji'):
+        embed.add_field(name='Team', value=team['emoji'], inline=True)
 
     s.active_ping      = await channel.send(content=_team_mentions(team), embed=embed)
     s.draft.timer_start = datetime.now(timezone.utc).isoformat()
+    s.draft.timer_deadline = (datetime.fromisoformat(s.draft.timer_start) + timedelta(seconds=new_duration)).isoformat()
     s.draft.save(s.channel_id)
     await _dm_team(s, team, deadline_ts, f"⚡ Challenged! {_pick_title(s)}")
     s.timer_task = asyncio.create_task(_timer_loop(s, new_duration, team["user_ids"]))
 
 
-async def _start_timer(s: DraftSession):
-    s.pending_timer_start = True
-    try:
-        await _start_timer_inner(s)
-    finally:
-        s.pending_timer_start = False
+async def _start_timer(s: DraftSession, notify: bool = True):
+    # Serialize overlapping starts. A second request for the same turn must
+    # not post another ping after the first request finished its Discord I/O.
+    if not hasattr(s, 'clock_start_lock'):
+        s.clock_start_lock = asyncio.Lock()
+    requested_turn = (s.draft.overall_pick, s.draft.current_team_idx)
+    queued = s.clock_start_lock.locked()
+    async with s.clock_start_lock:
+        if requested_turn != (s.draft.overall_pick, s.draft.current_team_idx):
+            return
+        if queued and s.timer_task and not s.timer_task.done():
+            return
+        s.pending_timer_start = True
+        try:
+            await _start_timer_inner(s, notify=notify)
+        finally:
+            s.pending_timer_start = False
 
 
-async def _start_timer_inner(s: DraftSession):
+async def _start_timer_inner(s: DraftSession, notify: bool = True):
     current = asyncio.current_task()
     if s.timer_task and not s.timer_task.done() and s.timer_task is not current:
         s.timer_task.cancel()
@@ -870,7 +989,7 @@ async def _start_timer_inner(s: DraftSession):
     # while still window_paused (e.g. a commissioner skip during closed
     # hours) must be allowed through rather than silently dropped, or the
     # next team never gets pinged.
-    if not team or s.draft.state not in ("active", "window_paused"):
+    if not team or s.draft.state not in ("active", "paused", "window_paused"):
         log.warning("_start_timer: ch=%d early return — team=%s state=%s",
                     s.channel_id, team["name"] if team else None, s.draft.state)
         return
@@ -888,6 +1007,20 @@ async def _start_timer_inner(s: DraftSession):
         s.draft.next_timer_override_secs = None
     else:
         duration = s.draft.effective_timer(s.draft.round_number, s.draft.current_team_idx)
+
+    if getattr(s.draft, 'manual_timer_pause', False) or s.draft.state == 'paused':
+        s.draft.manual_timer_pause = True
+        s.draft.state = 'paused'
+        s.draft.timer_start = None
+        if s.draft.paused_remaining is None:
+            s.draft.paused_remaining = duration
+        if s.window_task and not s.window_task.done() and s.window_task is not current:
+            s.window_task.cancel()
+        s.draft.save(s.channel_id)
+        if notify:
+            await _ping_current(s)
+        _schedule_manual_resume(s)
+        return
 
     if not _in_window():
         await _auto_pause_for_window(s, duration, next_up=True)
@@ -929,13 +1062,17 @@ async def _start_timer_inner(s: DraftSession):
     )
     s.draft.state        = "active"  # self-heals a caller that got here while still "window_paused"
     s.draft.timer_start  = datetime.now(timezone.utc).isoformat()
+    s.draft.timer_deadline = (datetime.fromisoformat(s.draft.timer_start) + timedelta(seconds=duration)).isoformat()
     s.draft.save(s.channel_id)
 
-    await _ping_current(s)
+    if notify:
+        await _ping_current(s)
     s.timer_task = asyncio.create_task(_timer_loop(s, duration, team["user_ids"]))
 
 
 async def _do_skip(s: DraftSession, auto: bool = False):
+    if auto and getattr(s.draft, 'manual_timer_pause', False):
+        return
     current = asyncio.current_task()
     if s.timer_task and not s.timer_task.done() and s.timer_task is not current:
         s.timer_task.cancel()
@@ -1275,7 +1412,7 @@ async def _try_process_sbl_action(s: DraftSession, message: discord.Message,
         author_team.setdefault("pick_numbers", []).append(new_pick_num)
 
         if price is not None:
-            victim_team["money_spent"] = max(victim_team.get("money_spent", 0) - price, 0)
+            victim_team["money_spent"] = victim_team.get("money_spent", 0) - price
             author_team["money_spent"] = author_team.get("money_spent", 0) + price
 
         victim_team["sbl_owed_protection"] = True
@@ -1365,7 +1502,7 @@ async def _try_process_sbl_action(s: DraftSession, message: discord.Message,
             victim_team["pick_numbers"].remove(pick_num)
         price = rec.get("price")
         if price is not None:
-            victim_team["money_spent"] = max(victim_team.get("money_spent", 0) - price, 0)
+            victim_team["money_spent"] = victim_team.get("money_spent", 0) - price
         del s.draft.pick_records[str(pick_num)]
         victim_team["sbl_owed_protection"] = True
         victim_team["sbl_barred_player_key"] = rec["name_key"]  # can't repick the same player who got blocked
@@ -1530,15 +1667,9 @@ async def _try_process_roundless_makeup(s: DraftSession, message: discord.Messag
         )
         return
 
-    price_m = _PRICE_RE.search(pick_raw)
-    price_dollars = None
-    if price_m:
-        raw = (price_m.group(1) or price_m.group(2) or price_m.group(3) or "0")
-        try:
-            price_dollars = int(float(raw.lstrip("$")))
-            team["money_spent"] = team.get("money_spent", 0) + price_dollars
-        except ValueError:
-            pass
+    price_dollars = _extract_price(pick_raw)
+    if price_dollars is not None:
+        team["money_spent"] = team.get("money_spent", 0) + price_dollars
 
     team["last_pick_number"] = pick_num_in_msg
     team["pending_makeup"]   = False
@@ -1710,6 +1841,15 @@ async def _try_process_pick(s: DraftSession, message: discord.Message, is_edit: 
         if pick_num != s.draft.overall_pick:
             return
 
+        if _requires_pick_price(s.draft) and _extract_price(pick_raw) is None:
+            await message.add_reaction('❌')
+            await message.channel.send(
+                f"❌ {message.author.mention} — include the player's price, even if it is **$0**.\n"
+                f"Format: {_pick_format(s)}\n"
+                "Your pick was not accepted. You remain on the clock until you submit it with a price."
+            )
+            return
+
         player_name = _extract_player_name(pick_raw)
         player_key  = _pick_name_key(pick_raw)
         for t in s.draft.teams:
@@ -1876,64 +2016,57 @@ async def _try_process_pick(s: DraftSession, message: discord.Message, is_edit: 
 
 # ── Events ────────────────────────────────────────────────────────────────────
 
+async def _restore_clock(s):
+    """Restore the current turn without replaying its public ping or DM."""
+    if getattr(s.draft, 'manual_timer_pause', False) and s.draft.current_team:
+        await _start_timer(s, notify=False)
+        return
+    if s.draft.state == 'window_paused' and s.draft.current_team:
+        team = s.draft.current_team
+        remaining = s.draft.paused_remaining
+        if remaining is None:
+            remaining = s.draft.effective_timer(s.draft.round_number, s.draft.current_team_idx)
+        if _in_window():
+            s.draft.state = 'active'
+            s.draft.timer_start = datetime.now(timezone.utc).isoformat()
+            s.draft.timer_deadline = (datetime.fromisoformat(s.draft.timer_start) + timedelta(seconds=remaining)).isoformat()
+            s.draft.paused_remaining = None
+            s.draft.save(s.channel_id)
+            s.timer_task = asyncio.create_task(_timer_loop(s, remaining, team['user_ids']))
+        else:
+            s.window_task = asyncio.create_task(_window_resume_task(s, _secs_until_open()))
+    elif s.draft.state == 'active' and s.draft.timer_start and s.draft.current_team:
+        remaining = _clock_remaining(s.draft)
+        if remaining <= 0:
+            await _do_skip(s, auto=True)
+        else:
+            s.timer_task = asyncio.create_task(_timer_loop(s, int(remaining), s.draft.current_team['user_ids']))
+
+
 @bot.event
 async def on_ready():
-    log.info("Bot online — logged in as %s (id: %s)", bot.user, bot.user.id)
+    global _missed_scanner_task
+    log.info("Bot online ? logged in as %s (id: %s)", bot.user, bot.user.id)
     _theme_clocks.start()
-
     for ch_id in _list_saved_channels():
         s = _get_session(ch_id)
-        channel = bot.get_channel(ch_id)
-        ch_name = f"#{channel.name}" if channel else str(ch_id)
-        log.info("Restoring session | ch=%d (%s) | state=%s", ch_id, ch_name, s.draft.state)
-
         if s.draft.mode in ('anon', 'partner'):
             continue
-
-        if not channel:
-            log.warning("Channel %d not in cache — will restore timers when first used", ch_id)
+        if not s.channel:
+            log.warning("Channel %d not in cache ? will restore timers when available", ch_id)
             continue
-
-        if s.draft.state == "window_paused" and s.draft.current_team:
-            team      = s.draft.current_team
-            remaining = (s.draft.paused_remaining
-                         or s.draft.effective_timer(s.draft.round_number, s.draft.current_team_idx))
-            mins, sec = remaining // 60, remaining % 60
-
-            if _in_window():
-                s.draft.state            = "active"
-                s.draft.timer_start      = datetime.now(timezone.utc).isoformat()
-                s.draft.paused_remaining = None
-                s.draft.save(ch_id)
-                await channel.send(
-                    f"🔄 Bot restarted - draft window is open. Resuming {_team_mentions(team)}'s turn "
-                    f"(**{mins}m {sec}s** remaining)."
-                )
-                s.timer_task = asyncio.create_task(_timer_loop(s, remaining, team["user_ids"]))
-                await _ping_current(s, remaining=remaining)
-            else:
-                await channel.send(
-                    f"🔄 Bot restarted - draft window is closed. {_team_mentions(team)} has "
-                    f"**{mins}m {sec}s** remaining.\nTimer will resume at **10:00 AM ET**."
-                )
-                s.window_task = asyncio.create_task(_window_resume_task(s, _secs_until_open()))
-
-        elif s.draft.state == "active" and s.draft.timer_start and s.draft.current_team:
-            elapsed   = (datetime.now(timezone.utc) - datetime.fromisoformat(s.draft.timer_start)).total_seconds()
-            duration  = s.draft.effective_timer(s.draft.round_number, s.draft.current_team_idx)
-            remaining = duration - elapsed
-            team      = s.draft.current_team
-
-            if remaining <= 0:
-                await channel.send(
-                    f"🔄 Bot restarted - {_team_mentions(team)}'s time had already expired. Auto-skipping…"
-                )
-                await _do_skip(s, auto=True)
-            else:
-                s.timer_task = asyncio.create_task(_timer_loop(s, int(remaining), team["user_ids"]))
-                await _ping_current(s, remaining=int(remaining))
-
-    asyncio.create_task(_missed_pick_scanner())
+        if getattr(s, 'clock_restored', False) or getattr(s, 'clock_restoring', False):
+            continue
+        s.clock_restoring = True
+        try:
+            await _restore_clock(s)
+            s.clock_restored = True
+        except Exception:
+            log.exception('Could not restore timer for channel %d', ch_id)
+        finally:
+            s.clock_restoring = False
+    if _missed_scanner_task is None or _missed_scanner_task.done():
+        _missed_scanner_task = asyncio.create_task(_missed_pick_scanner())
 
 
 async def _missed_pick_scanner():
@@ -2001,14 +2134,16 @@ async def _missed_pick_scanner():
                     await _try_process_pick(s, msg)
                     break
 
-                # Watchdog: active draft but no ping and dead/missing timer
+                # A restored clock may legitimately have no cached ping.
+                # Only recover a dead/missing countdown, never restart a live one.
                 if (s.draft.state == "active"
                         and _in_window()
                         and s.draft.current_team
                         and not s.pending_timer_start
-                        and (s.timer_task is None or s.timer_task.done() or s.active_ping is None)):
+                        and not s.processing_picks
+                        and (s.timer_task is None or s.timer_task.done())):
                     log.warning(
-                        "WATCHDOG | ch=%d | No active ping / dead timer | Pick #%d | Team: %s — restarting",
+                        "WATCHDOG | ch=%d | Dead timer | Pick #%d | Team: %s — restarting",
                         ch_id, s.draft.overall_pick, s.draft.current_team["name"],
                     )
                     await _start_timer(s)
@@ -2042,35 +2177,22 @@ async def on_message(message: discord.Message):
             return
 
         for ch_id, s in list(_sessions.items()):
-            if s.draft.state not in ("active", "window_paused") or not s.draft.current_team:
-                continue
-            if message.author.id in s.draft.current_team["user_ids"]:
+            if s.draft.state not in ("active", "paused", "window_paused") or not s.draft.current_team:
                 continue
             # This session's challenge only applies if the replied-to message
             # was sent by the team currently on the clock in THIS draft.
             if ref_msg.author.id not in s.draft.current_team["user_ids"]:
                 continue
 
-            effective_ping_time = s.ping_time
-            if effective_ping_time is None and s.draft.timer_start:
-                effective_ping_time = datetime.fromisoformat(s.draft.timer_start)
-            # While the window is closed, timer_start is cleared and a fresh
-            # ping for this turn may not have set ping_time either (see
-            # _auto_pause_for_window) — there's no reliable "were they on the
-            # clock yet" timestamp to check in that case, so don't block the
-            # challenge on it.
-            if effective_ping_time is None and s.draft.state != "window_paused":
+            if await _reject_paused_challenge(s, message.reply):
+                break
+            if message.author.id in s.draft.current_team["user_ids"]:
                 continue
 
             try:
-                if effective_ping_time is not None and ref_msg.created_at < effective_ping_time:
-                    await message.reply(
-                        "❌ **Invalid challenge** — the GM typed that message before they were pinged to pick."
-                    )
-                elif ref_msg.id in s.challenged_msg_ids:
-                    await message.reply(
-                        "❌ **Invalid challenge** — that message has already been challenged."
-                    )
+                error = _challenge_message_error(s, ref_msg)
+                if error:
+                    await message.reply(f'❌ **Invalid challenge** — {error}')
                 else:
                     s.challenged_msg_ids.add(ref_msg.id)
                     await _process_challenge(s, message.author.mention, message.author.display_name)
@@ -2582,7 +2704,7 @@ async def timerpickedit(ctx, pick_number: int, *, args: str = ""):
         )
         return
 
-    total_picks = s.draft.num_teams * ROUNDS
+    total_picks = s.draft.num_teams * (ROUNDS - s.draft.round_offset)
     if pick_number < 1 or pick_number > total_picks:
         await ctx.send(f"❌ Pick number must be between 1 and {total_picks}.")
         return
@@ -2623,7 +2745,7 @@ async def timerpickedit(ctx, pick_number: int, *, args: str = ""):
     team["name"]     = " / ".join(new_names)
     s.draft.save(s.channel_id)
 
-    round_num     = round_idx + 1
+    round_num     = round_idx + 1 + s.draft.round_offset
     pick_in_round = in_round + 1
     log.info("PICK EDIT | ch=%d | Pick #%d (R%d P%d) | Team idx=%d | %s -> %s",
               s.channel_id, pick_number, round_num, pick_in_round, team_idx, old_name, team["name"])
@@ -2716,6 +2838,11 @@ async def timermode(ctx, mode: str = ""):
         return
 
     mode = mode.lower()
+    requested_thanos = mode == 'thanos'
+    if mode == 'thanos':
+        mode = 'anon'  # Theme owns the Thanos phases, eligibility and clocks.
+    if mode == 'budget':
+        mode = 'snake+budget'
     if mode not in _VALID_MODES:
         await ctx.send(
             "❌ Usage: `!timermode <mode>` where mode is one of:\n"
@@ -2723,7 +2850,7 @@ async def timermode(ctx, mode: str = ""):
             "**roundless** — dynamic pick order based on money spent\n"
             "**snake+sbl** — snake order plus Steal/Block/Lock\n"
             "**roundless+sbl** — roundless order plus Steal/Block/Lock\n"
-            "**snake+budget** — snake order, no LeBron/MJ penalty, no round 3/6 flip\n"
+            "**budget** / **snake+budget** — prices required, no LeBron/MJ penalty, no round 3/6 flip\n"
             "**anon** — anonymous Budget Draft clocks, validated by Theme Bot\n"
             "**partner** — anonymous Partner Draft clocks, order supplied by Theme Bot"
         )
@@ -2739,7 +2866,8 @@ async def timermode(ctx, mode: str = ""):
             return
         s.draft.mode = mode
         s.draft.save(s.channel_id)
-        await ctx.send(f'**{mode} mode selected.** Logo-only clocks; no GM mentions or budget display. Link with `!timerlink <Theme draft ID>`. Theme Bot controls the order and pick validation.')
+        await ctx.send('**Thanos mode selected.** Link with `!timerlink <Theme draft ID>`. Theme Bot controls the snake/roundless stages, snap, budget rules and pick validation.' if requested_thanos else
+                       f'**{mode} mode selected.** Logo-only clocks; no GM mentions or budget display. Link with `!timerlink <Theme draft ID>`. Theme Bot controls the order and pick validation.')
         return
 
     if s.draft.mode in ('anon', 'partner'):
@@ -2754,6 +2882,7 @@ async def timermode(ctx, mode: str = ""):
 
     was_sbl_enabled = s.draft.sbl_enabled
     s.draft.mode = mode
+    s.draft.rebuild_budget_order()
 
     # SBL just turned on: picks made before this point were never registered
     # into pick_records (registration is gated behind sbl_enabled), so
@@ -2808,11 +2937,12 @@ async def timerstart(ctx, *label_parts):
         return
 
     parts = list(label_parts)
+    if parts and parts[0].lower() == 'budget':
+        parts[0] = 'snake+budget'
     if parts and parts[0].lower() in _VALID_MODES:
         s.draft.mode = parts[0].lower()
         parts = parts[1:]
-    else:
-        s.draft.mode = "snake"
+    # Otherwise keep the mode selected with !timermode.
 
     # Rebuilt now that mode is finally locked in — !timerloadlotto/!timerlotto/
     # !timerorder ran before the mode was chosen, so whatever flip pattern they
@@ -2822,6 +2952,8 @@ async def timerstart(ctx, *label_parts):
         s.draft.pick_order = build_snake_order(s.draft.num_teams, flips=(s.draft.mode != "snake+budget"))
 
     s.draft.state            = "active"
+    s.draft.manual_timer_pause = False
+    s.draft.pause_resume_at = None
     s.draft.current_round    = 0
     s.draft.current_in_round = 0
     s.draft.total_picks_made = 0
@@ -2863,8 +2995,8 @@ async def timerpenalty(ctx, pick_number: int):
         return
 
     overall = pick_number - 1
-    if overall < 0 or overall >= n * ROUNDS:
-        await ctx.send(f"❌ Pick number must be between 1 and {n * ROUNDS}.")
+    if overall < 0 or overall >= n * (ROUNDS - s.draft.round_offset):
+        await ctx.send(f"❌ Pick number must be between 1 and {n * (ROUNDS - s.draft.round_offset)}.")
         return
 
     round_idx = overall // n
@@ -2918,6 +3050,7 @@ async def timerlottoreroll(ctx):
         s.draft.pick_order, s.draft.num_teams, s.draft.current_round, s.draft.penalty_teams,
         flips=(s.draft.mode != "snake+budget"),
     )
+    s.draft.pick_order = s.draft.pick_order[:ROUNDS - s.draft.round_offset]
 
     if s.timer_task and not s.timer_task.done():
         s.timer_task.cancel()
@@ -2987,7 +3120,7 @@ async def timerjumpto(ctx, pick_number: int):
         new_round    = pick_number - 1
         new_in_round = 0
     else:
-        total_picks = s.draft.num_teams * ROUNDS
+        total_picks = s.draft.num_teams * (ROUNDS - s.draft.round_offset)
         if pick_number < 1 or pick_number > total_picks:
             await ctx.send(f"❌ Pick number must be between 1 and {total_picks}.")
             return
@@ -3050,7 +3183,7 @@ async def timersetpick(ctx, pick_number: int, member: discord.Member):
         s.draft.current_round    = pick_number - 1
         s.draft.current_in_round = 0
     else:
-        total_picks = s.draft.num_teams * ROUNDS
+        total_picks = s.draft.num_teams * (ROUNDS - s.draft.round_offset)
         if pick_number < 1 or pick_number > total_picks:
             await ctx.send(f"❌ Pick number must be between 1 and {total_picks}.")
             return
@@ -3217,12 +3350,15 @@ async def timerremoveproxy(ctx, member: discord.Member):
 
 @bot.command(name="challenge")
 async def challenge_cmd(ctx):
-    """Immediately cut the current GM's timer to 10 minutes (3 challenges = instant skip)."""
+    """Challenge: under 10 min left or third challenge skips; otherwise set 10 min."""
     s = await _resolve_command_session(ctx)
     if s is None:
         return
 
-    if s.draft.state not in ("active", "window_paused"):
+    if await _reject_paused_challenge(s, ctx.send):
+        return
+
+    if s.draft.state not in ("active", "paused", "window_paused"):
         await ctx.send("❌ No active draft.")
         return
     if not s.draft.current_team:
@@ -3231,6 +3367,20 @@ async def challenge_cmd(ctx):
     if ctx.author.id in s.draft.current_team["user_ids"]:
         await ctx.send("❌ You can't challenge yourself.")
         return
+    reference = getattr(ctx.message, 'reference', None)
+    if not reference:
+        await ctx.send('❌ Reply with `!challenge` to a message the on-clock GM sent after their pick ping.')
+        return
+    try:
+        ref_msg = await ctx.channel.fetch_message(reference.message_id)
+    except (discord.NotFound, discord.HTTPException):
+        await ctx.send('❌ I could not read that message. Reply to an accessible message from the on-clock GM.')
+        return
+    error = _challenge_message_error(s, ref_msg)
+    if error:
+        await ctx.send(f'❌ **Invalid challenge** — {error}')
+        return
+    s.challenged_msg_ids.add(ref_msg.id)
     await _process_challenge(s, ctx.author.mention, ctx.author.display_name)
 
 
@@ -3628,10 +3778,56 @@ class BoardView(discord.ui.View):
             item.disabled = True
 
 
+async def _send_remote_theme_boards(ctx) -> bool:
+    """Show running Thanos boards in remote-view channels. Theme Bot owns
+    their status, so the local session state cannot identify them. Returns
+    True when there is no regular draft left to show."""
+    from theme_clock import board_pages
+    shown = failed = False
+    for s in list(_sessions.values()):
+        if s.draft.mode not in ('anon', 'partner') or not s.draft.theme_draft_id:
+            continue
+        try:
+            data = await _theme_clocks.fetch(s, board=True)
+        except Exception:
+            failed = True
+            continue
+        if data.get('board') and data.get('status') in ('active', 'paused'):
+            for page in board_pages(data['board']):
+                await ctx.send(embed=page, allowed_mentions=discord.AllowedMentions.none())
+            shown = True
+    if any(s.draft.state in _ACTIVE_DRAFT_STATES for s in _sessions.values()):
+        return False
+    if failed and not shown:
+        await ctx.send('Theme Bot connection unavailable. Try again shortly.')
+        return True
+    return shown
+
+
 @bot.command(name="timerboard")
 async def timerboard(ctx):
+    if (ctx.channel.id in _REMOTE_VIEW_CHANNELS and ctx.channel.id != admin_routing.PRIVATE_CHANNEL_ID
+            and await _send_remote_theme_boards(ctx)):
+        return
     s = await _resolve_viewable_session(ctx)
     if s is None:
+        return
+
+    if s.draft.mode in ('anon', 'partner'):
+        if not s.draft.theme_draft_id:
+            await ctx.send('Waiting for `!timerlink <Theme draft ID>`.')
+            return
+        try:
+            data = await _theme_clocks.fetch(s, board=True)
+        except Exception:
+            await ctx.send('Theme Bot connection unavailable. Try again shortly.')
+            return
+        if not data.get('board'):
+            await ctx.send('The pick order board is not available for anonymous drafts. Use `!timerstatus`.')
+            return
+        from theme_clock import board_pages
+        for page in board_pages(data['board']):
+            await ctx.send(embed=page, allowed_mentions=discord.AllowedMentions.none())
         return
 
     if s.draft.state not in ("active", "paused", "window_paused", "complete"):
@@ -3776,7 +3972,7 @@ async def nextpick(ctx, member: discord.Member):
         pos = round_order.index(team_idx)
         overall = r * num_teams + pos + 1
         arrow = " ← **ON CLOCK**" if overall == s.draft.overall_pick else ""
-        lines.append(f"Round **{r + 1}** — Pick **#{overall}**{arrow}")
+        lines.append(f"Round **{r + 1 + s.draft.round_offset}** — Pick **#{overall}**{arrow}")
 
     if not lines:
         await ctx.send(f"✅ **{team['name']}** has no picks remaining.")
@@ -3787,7 +3983,10 @@ async def nextpick(ctx, member: discord.Member):
         description="\n".join(lines),
         color=discord.Color.blue(),
     )
-    embed.set_footer(text="Rounds 3 and 6 carry ATD's extra reversal, so consecutive rounds can land closer together than a plain snake would.")
+    if s.draft.mode == 'snake+budget':
+        embed.set_footer(text="Budget draft: standard alternating snake order. No Round 3 or Round 6 reversal.")
+    else:
+        embed.set_footer(text="Rounds 3 and 6 carry ATD's extra reversal, so consecutive rounds can land closer together than a plain snake would.")
     await ctx.send(embed=embed)
 
 
@@ -3861,6 +4060,73 @@ class AvgTimePickerView(discord.ui.View):
     async def on_timeout(self):
         for item in self.children:
             item.disabled = True
+
+
+def _build_draftstaller_embed(pages, page, scope):
+    embed = discord.Embed(
+        title=f"🐢 Draft Stallers — {scope}",
+        description='Slowest average time per completed pick.\n\n' + '\n'.join(pages[page]),
+        color=discord.Color.orange(),
+    )
+    embed.set_footer(text=f'Page {page + 1}/{len(pages)} · Recorded timed picks only; skips excluded. Co-GMs share their team’s pick time.')
+    return embed
+
+
+class DraftStallerView(discord.ui.View):
+    def __init__(self, pages, scope):
+        super().__init__(timeout=300)
+        self.pages, self.scope, self.page = pages, scope, 0
+        self._update_buttons()
+
+    def _update_buttons(self):
+        self.prev_btn.disabled = self.page == 0
+        self.next_btn.disabled = self.page == len(self.pages) - 1
+
+    @discord.ui.button(label='◀', style=discord.ButtonStyle.secondary)
+    async def prev_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.page -= 1
+        self._update_buttons()
+        await interaction.response.edit_message(
+            embed=_build_draftstaller_embed(self.pages, self.page, self.scope), view=self)
+
+    @discord.ui.button(label='▶', style=discord.ButtonStyle.secondary)
+    async def next_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.page += 1
+        self._update_buttons()
+        await interaction.response.edit_message(
+            embed=_build_draftstaller_embed(self.pages, self.page, self.scope), view=self)
+
+    async def on_timeout(self):
+        for item in self.children:
+            item.disabled = True
+
+
+@bot.command(name='draftstaller')
+async def draftstaller(ctx, scope: str = ''):
+    """!draftstaller [all] — slowest average pickers in this draft or all-time."""
+    if scope.lower() not in ('', 'all'):
+        await ctx.send('Use `!draftstaller` for this draft or `!draftstaller all` for all-time.')
+        return
+    history = _load_pick_time_history()
+    if scope.lower() == 'all':
+        ranking = rank_stallers(history)
+        label = 'All-Time'
+    else:
+        s = await _resolve_viewable_session(ctx)
+        if s is None:
+            return
+        ranking = rank_stallers(history, s.channel_id, s.draft.draft_started)
+        label = 'This Draft'
+    if not ranking:
+        await ctx.send('No timed picks recorded for this leaderboard yet.')
+        return
+    lines = [f"**{i}.** <@{r['user_id']}> — **{_fmt_duration(r['average'])} avg**\n"
+             f"{r['picks']} picks · Longest: {_fmt_duration(r['longest'])}"
+             for i, r in enumerate(ranking, 1)]
+    pages = [lines[i:i + 15] for i in range(0, len(lines), 15)]
+    await ctx.send(embed=_build_draftstaller_embed(pages, 0, label),
+                   view=DraftStallerView(pages, label) if len(pages) > 1 else None,
+                   allowed_mentions=discord.AllowedMentions.none())
 
 
 @bot.command(name="avgtimepicker")
@@ -4183,7 +4449,7 @@ async def timerreplacepick(ctx, member: discord.Member, pick_number: int, *, pic
     old_price = _extract_price(old_text)
     new_price = _extract_price(pick_text)
     picks[idx] = pick_text
-    team["money_spent"] = max(team.get("money_spent", 0) - (old_price or 0) + (new_price or 0), 0)
+    team["money_spent"] = team.get("money_spent", 0) - (old_price or 0) + (new_price or 0)
 
     # Keep the SBL pick_records entry (a separate table used for steal/block
     # targeting) in sync — otherwise a later steal of this player would carry
@@ -4352,7 +4618,7 @@ async def timerreassignpick(ctx, pick_number: int, member: discord.Member):
     if pick_number in old_team.get("pick_numbers", []):
         old_team["pick_numbers"].remove(pick_number)
     if price is not None:
-        old_team["money_spent"] = max(old_team.get("money_spent", 0) - price, 0)
+        old_team["money_spent"] = old_team.get("money_spent", 0) - price
 
     raw = f"{rec['player_name']} ${price}" if price is not None else rec['player_name']
     new_team.setdefault("picks", []).append(raw)
@@ -4690,48 +4956,77 @@ async def timersblhelp(ctx):
 
 # ── Admin ─────────────────────────────────────────────────────────────────────
 
+async def _resume_manual_clock(s):
+    remaining = s.draft.paused_remaining
+    if remaining is None:
+        remaining = s.draft.effective_timer(s.draft.round_number, s.draft.current_team_idx)
+    s.draft.manual_timer_pause = False
+    s.draft.pause_resume_at = None
+    s.draft.state = "active"
+    s.draft.timer_start = None
+    s.draft.paused_remaining = None
+    s.draft.next_timer_override_secs = remaining
+    s.draft.save(s.channel_id)
+    await _delete_active_ping(s)
+    await _start_timer(s)
+
+
+def _schedule_manual_resume(s):
+    target = getattr(s.draft, 'pause_resume_at', None)
+    task = getattr(s, 'manual_resume_task', None)
+    if target and (task is None or task.done()):
+        s.manual_resume_task = asyncio.create_task(_manual_resume_at(s, target))
+
+
+async def _manual_resume_at(s, target):
+    delay = max(0, (datetime.fromisoformat(target) - datetime.now(timezone.utc)).total_seconds())
+    await asyncio.sleep(delay)
+    while getattr(s, 'pending_timer_start', False):
+        await asyncio.sleep(0.1)
+    if (not getattr(s.draft, 'manual_timer_pause', False)
+            or s.draft.pause_resume_at != target or s.draft.state not in _ACTIVE_DRAFT_STATES):
+        return
+    if not s.draft.current_team:
+        return
+    await s.channel.send('Timers are back on for the 10:00 AM ET opening. Picks now have countdowns.')
+    await _resume_manual_clock(s)
+
+
 @bot.command(name="timerpause")
 @is_commissioner()
-async def timerpause(ctx):
+async def timerpause(ctx, *, until: str = ''):
+    """Pause countdowns across picks; optionally resume tomorrow at 10am ET."""
+    if until.strip().casefold() not in ('', 'tomorrow'):
+        await ctx.send('Use `!timerpause` or `!timerpause tomorrow` (automatically resumes at 10 AM ET tomorrow).')
+        return
     s = await _resolve_command_session(ctx)
     if s is None:
         return
-
-    if s.draft.state == "paused":
-        await ctx.send("❌ Draft is already paused. Use `!timerresume` to continue.")
+    if s.draft.state not in _ACTIVE_DRAFT_STATES:
+        await ctx.send('No draft is in progress.')
         return
-    if s.draft.state == "window_paused":
-        await ctx.send("❌ Draft is already paused (draft window is closed). Timer resumes automatically at 10am ET.")
-        return
-    if s.draft.state != "active":
-        await ctx.send("❌ No active draft to pause.")
-        return
-
-    team     = s.draft.current_team
     duration = s.draft.effective_timer(s.draft.round_number, s.draft.current_team_idx)
-
     if s.draft.timer_start:
-        elapsed   = (datetime.now(timezone.utc) - datetime.fromisoformat(s.draft.timer_start)).total_seconds()
-        remaining = max(0, int(duration - elapsed))
+        elapsed = (datetime.now(timezone.utc) - datetime.fromisoformat(s.draft.timer_start)).total_seconds()
+        remaining = max(0, int(duration-elapsed))
     else:
-        remaining = duration
-
-    if s.timer_task and not s.timer_task.done():
-        s.timer_task.cancel()
-
+        remaining = s.draft.paused_remaining if s.draft.paused_remaining is not None else duration
+    for name in ('timer_task', 'window_task', 'manual_resume_task'):
+        task = getattr(s, name, None)
+        if task and not task.done():
+            task.cancel()
+    s.manual_resume_task = None
+    s.draft.manual_timer_pause = True
+    s.draft.pause_resume_at = ((datetime.now(_ET) + timedelta(days=1)).replace(
+        hour=_WINDOW_START, minute=0, second=0, microsecond=0).astimezone(timezone.utc).isoformat()
+        if until.strip().casefold() == 'tomorrow' else None)
     s.draft.paused_remaining = remaining
-    s.draft.timer_start      = None
-    s.draft.state            = "paused"
+    s.draft.timer_start = None
+    s.draft.state = 'paused'
     s.draft.save(s.channel_id)
-
-    mins = remaining // 60
-    secs = remaining % 60
-    log.info("PAUSE | ch=%d | Team: %s | Remaining: %dm %ds",
-             s.channel_id, team["name"], mins, secs)
-    await ctx.send(
-        f"⏸️ **Draft paused.** {_team_mentions(team)} has **{mins}m {secs}s** remaining.\n"
-        f"Use `!timerresume` to continue."
-    )
+    await _delete_active_ping(s)
+    await ctx.send(_paused_clock_note(s.draft) + (' Use `!timerresume` to enable timers.' if not s.draft.pause_resume_at else ''))
+    await _start_timer(s)
 
 
 @bot.command(name="timerresume")
@@ -4740,26 +5035,15 @@ async def timerresume(ctx):
     s = await _resolve_command_session(ctx)
     if s is None:
         return
-
-    if s.draft.state != "paused":
-        await ctx.send("❌ Draft is not paused.")
+    if not getattr(s.draft, 'manual_timer_pause', False) and s.draft.state != 'paused':
+        await ctx.send('Draft timers are not manually paused.')
         return
-
-    team      = s.draft.current_team
-    remaining = (s.draft.paused_remaining
-                 or s.draft.effective_timer(s.draft.round_number, s.draft.current_team_idx))
-
-    s.draft.state            = "active"
-    s.draft.timer_start      = datetime.now(timezone.utc).isoformat()
-    s.draft.paused_remaining = None
-    s.draft.save(s.channel_id)
-
-    mins = remaining // 60
-    secs = remaining % 60
-    log.info("RESUME | ch=%d | Team: %s | Remaining: %dm %ds",
-             s.channel_id, team["name"], mins, secs)
-    await ctx.send(f"▶️ **Draft resumed.** {_team_mentions(team)} has **{mins}m {secs}s** to pick.")
-    s.timer_task = asyncio.create_task(_timer_loop(s, remaining, team["user_ids"]))
+    task = getattr(s, 'manual_resume_task', None)
+    if task and not task.done():
+        task.cancel()
+    s.manual_resume_task = None
+    await ctx.send('Manual timer pause cleared. Countdown follows the 10 AM to midnight ET window.')
+    await _resume_manual_clock(s)
 
 
 @bot.command(name="removeskip")
@@ -4902,7 +5186,8 @@ async def timerhelp(ctx):
             "`!timerskiplist` — Show all teams' skip penalties\n"
             "`!timerskiphistory [@user]` — All-time skip leaderboard or per-GM history\n"
             "`!avgtimepicker [@user]` — All-time avg time-to-pick leaderboard, or one GM's history (quickest first, works anywhere)\n"
-            "`challenge` (reply in atd-chat) — Cut current GM's timer to 10 min (3 = instant skip)\n"
+            "`!draftstaller [all]` — Slowest average pickers in this draft (or all-time)\n"
+            "`challenge` (reply in atd-chat) — Set 10 min; under 10 min remaining or 3 challenges = immediate skip\n"
             "`!timerdm on|off|status` — Opt in/out of DMs when it's your turn (works in DM or server, global across all your drafts)\n"
         ),
         inline=False,
@@ -4910,7 +5195,7 @@ async def timerhelp(ctx):
     embed.add_field(
         name="Admin",
         value=(
-            "`!timerpause` / `!timerresume` — Pause/resume the draft\n"
+            "`!timerpause [tomorrow]` / `!timerresume` — Pause/resume the draft\n"
             "`!timerjumpto <pick#>` — Jump to a specific pick number\n"
             "`!timerlottoreroll` — Draw a brand new lottery for the current round onward (snake only, at a round's start)\n"
             "`!timersetpick <pick#> @GM` — Jump and force a specific GM next\n"

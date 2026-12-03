@@ -7,6 +7,34 @@ import aiohttp
 import discord
 
 
+def board_pages(board):
+    """Thanos pick order in the regular !timerboard style, split to fit embeds."""
+    def line(prefix, row, note):
+        last = f" | last #{row['last']}" if row['last'] else ''
+        skips = f" | {row['skips']}x skip" if row['skips'] else ''
+        return (f"{prefix} {row['logo']} {discord.utils.escape_markdown(row['name'])} — ${row['spent']:g} | "
+                f"{row['picks']} picks{last}{skips}{note}")
+    lines = []
+    for position, row in enumerate(board['rows'], 1):
+        prefix = f"**{position}.**" + (f" #{row['pick']}" if row.get('pick') else '')
+        lines.append(line(prefix, row, ' ← **ON CLOCK**' if row.get('on_clock') else ''))
+    if not lines:
+        lines.append('_No team is waiting for a turn in this stage._')
+    if board['owed']:
+        lines += ['', '⚠️ **Makeup owed**']
+        lines += [line('•', row, ' | owes ' + ', '.join(f'#{n}' for n in row['owed'])) for row in board['owed']]
+    pages = ['']
+    for text in lines:
+        if len(pages[-1]) + len(text) > 3900:
+            pages.append('')
+        pages[-1] += text + '\n'
+    title = board['title'] + (f"  (Pick #{board['pick']})" if board.get('pick') else '')
+    embeds = [discord.Embed(title=title if i == 0 else None, description=page, color=discord.Color.dark_blue())
+              for i, page in enumerate(pages)]
+    embeds[-1].set_footer(text=board['phase'])
+    return embeds
+
+
 class ThemeClocks:
     def __init__(self, bot, sessions):
         self.bot, self.sessions = bot, sessions
@@ -16,7 +44,7 @@ class ThemeClocks:
         self.errors = set()
         self.silent_channels = set()
 
-    async def fetch(self, session, token=None, action=None, actor_id=None, request_id=None, notice=None):
+    async def fetch(self, session, token=None, action=None, actor_id=None, request_id=None, notice=None, board=False):
         key = os.getenv('THEME_BRIDGE_KEY', '')
         if not key:
             raise ValueError('The Theme Bot connection is not configured.')
@@ -25,6 +53,8 @@ class ThemeClocks:
             raise ValueError('The draft channel is unavailable.')
         url = os.getenv('THEME_BRIDGE_URL', 'http://atd-draft-theme-bot.internal:8081')
         params = {'channel': str(session.channel_id), 'guild': str(channel.guild.id)}
+        if board:
+            params['board'] = '1'
         headers = {'Authorization': 'Bearer ' + key}
         path = f'{url}/clock/{session.draft.theme_draft_id}'
         payload = {'token': token} if token else None

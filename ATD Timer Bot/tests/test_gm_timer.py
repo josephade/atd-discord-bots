@@ -33,6 +33,56 @@ def state():
     return ds
 
 
+class RecordedSnakePickTests(unittest.TestCase):
+    def test_forced_starter_round_does_not_consume_live_pick_numbers(self):
+        ds = draft.DraftState()
+        ds.teams = [{'name': str(i), 'user_ids': [i], 'pick_numbers': [0], 'skip_count': 0}
+                    for i in range(15)]
+        ds.pick_order = draft.build_snake_order(15, flips=False)[:9]
+        ds.mode = 'snake+budget'
+        ds.round_offset = 1
+        ds.current_in_round = 7
+        ds.state = 'active'
+        self.assertEqual((ds.round_number, ds.overall_pick, ds.current_team_idx), (2, 8, 7))
+        ds.current_round = 8
+        ds.current_in_round = 14
+        self.assertEqual((ds.round_number, ds.overall_pick), (10, 135))
+        ds.advance()
+        self.assertEqual(ds.state, 'complete')
+        self.assertIsNone(ds.current_team)
+
+    def test_round_offset_survives_restart_and_defaults_to_zero_for_existing_drafts(self):
+        ds = state()
+        ds.round_offset = 1
+        with tempfile.TemporaryDirectory() as directory, patch.object(draft, '_state_dir', directory):
+            ds.save(123)
+            restored = draft.DraftState.load(123)
+            self.assertEqual(restored.round_number, ds.round_number)
+            self.assertEqual(restored.round_offset, 1)
+            self.assertEqual(draft.DraftState.load(999).round_offset, 0)
+
+    def test_reverse_round_skips_already_recorded_picks_without_skip_penalties(self):
+        ds = draft.DraftState()
+        ds.teams = [{'name': str(i), 'user_ids': [i], 'pick_numbers': [i + 1], 'skip_count': 0}
+                    for i in range(3)]
+        ds.pick_order = draft.build_snake_order(3, flips=False)
+        ds.mode = 'snake+budget'
+        ds.state = 'active'
+        ds.current_round = 1
+        ds.teams[0]['pick_numbers'].append(6)
+        ds.teams[1]['pick_numbers'].append(5)
+        ds.advance()
+        self.assertEqual((ds.round_number, ds.overall_pick, ds.current_team_idx), (3, 7, 0))
+        self.assertTrue(all(team['skip_count'] == 0 for team in ds.teams))
+
+    def test_unrecorded_slot_and_sbl_repicks_are_not_bypassed(self):
+        ds = state()
+        ds.teams[1]['pick_numbers'] = [ds.overall_pick + 1]
+        ds.mode = 'snake+sbl'
+        ds.advance()
+        self.assertEqual(ds.current_team_idx, 1)
+
+
 class TimerRules(unittest.TestCase):
     def setUp(self):
         self.config_patch = patch.dict(sys.modules, {"config": config})

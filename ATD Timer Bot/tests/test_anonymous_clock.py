@@ -20,8 +20,10 @@ spec.loader.exec_module(clock)
 def load_commands(ns):
     ns.setdefault('_draft_channel_id', admin_routing.target)
     ns.setdefault('admin_routing', admin_routing)
+    ns.setdefault('_REMOTE_VIEW_CHANNELS', set())
+    ns.setdefault('DraftSession', object)
     tree = ast.parse((ROOT / 'bot.py').read_text(encoding='utf-8'))
-    names = {'timermode', 'timerstart', 'timerlink', 'timerskip', 'anontimers', '_anonymous_command_guard'}
+    names = {'timermode', 'timerstart', 'timerlink', 'timerskip', 'anontimers', 'timerboard', '_send_remote_theme_boards', '_resolve_viewable_session', '_anonymous_command_guard'}
     nodes = [n for n in tree.body if isinstance(n, ast.AsyncFunctionDef) and n.name in names]
     for node in nodes:
         node.decorator_list = []
@@ -71,6 +73,65 @@ class AnonymousModes(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(session.draft.mode, mode)
             session.draft.save.assert_called_once_with(99)
             self.assertIn('Logo-only', ctx.send.call_args.args[0])
+
+    async def test_thanos_mode_alias_links_to_theme_without_regular_snake_state(self):
+        session,ns,ctx=self.setup_command()
+        await ns['timermode'](ctx,'thanos')
+        self.assertEqual(session.draft.mode,'anon')
+        session.draft.save.assert_called_once_with(99)
+        self.assertIn('Thanos',ctx.send.call_args.args[0])
+
+    async def test_timerboard_shows_thanos_order_and_hides_anonymous_drafts(self):
+        import discord
+        session, ns, ctx = self.setup_command()
+        session.draft.mode, session.draft.theme_draft_id = 'anon', 35
+        row = dict(logo='<:Pacers:1>', name='artz / shaidan', spent=109, picks=9, last=264, skips=2, pick=None)
+        board = dict(title='Thanos Draft — Roundless Pick Order', phase='R9–10', pick=293,
+                     rows=[dict(row, on_clock=True, pick=293)]+[row]*44, owed=[dict(row, owed=[250])])
+        adapter = NS(fetch=AsyncMock(return_value={'board': board}))
+        ns.update(_resolve_viewable_session=AsyncMock(return_value=session), _theme_clocks=adapter, discord=discord)
+        ctx.command.name = 'timerboard'
+        self.assertTrue(await ns['_anonymous_command_guard'](ctx))
+        await ns['timerboard'](ctx)
+        adapter.fetch.assert_awaited_once_with(session, board=True)
+        pages = [c.kwargs['embed'] for c in ctx.send.call_args_list]
+        self.assertTrue(all(len(p.description) <= 4096 for p in pages))
+        text = ''.join(p.description for p in pages)
+        self.assertIn('**1.** #293 <:Pacers:1> artz / shaidan — $109 | 9 picks | last #264 | 2x skip ← **ON CLOCK**', text)
+        self.assertIn('**45.**', text)
+        self.assertIn('owes #250', text)
+        ctx.send.reset_mock()
+        adapter.fetch.return_value = {}
+        await ns['timerboard'](ctx)
+        self.assertIn('not available', ctx.send.call_args.args[0])
+
+    async def test_timerboard_finds_thanos_from_both_remote_channels(self):
+        import discord
+        source = (ROOT / 'bot.py').read_text(encoding='utf-8')
+        node = next(n for n in ast.parse(source).body if isinstance(n, ast.Assign)
+                    and getattr(n.targets[0], 'id', '') == '_REMOTE_VIEW_CHANNELS')
+        remote = ast.literal_eval(node.value)
+        session = NS(channel_id=99, draft=NS(mode='anon', state='idle', theme_draft_id=35))
+        board = dict(title='Thanos', phase='R6', pick=151, owed=[], rows=[
+            dict(logo='X', name='JSoapz', spent=90, picks=5, last=0, skips=0, pick=None, on_clock=True)])
+        adapter = NS(fetch=AsyncMock(return_value=dict(status='active', board=board)))
+        ns = load_commands(dict(_sessions={99: session}, _theme_clocks=adapter, discord=discord,
+                                _REMOTE_VIEW_CHANNELS=remote, _ACTIVE_DRAFT_STATES=('active', 'paused', 'window_paused')))
+        for channel in (1471629828208988314, 934052158532378634):
+            ctx = NS(channel=NS(id=channel), send=AsyncMock())
+            await ns['timerboard'](ctx)
+            ctx.send.assert_awaited_once()
+            self.assertIn('JSoapz', ctx.send.call_args.kwargs['embed'].description)
+        # Finished or anonymous drafts are not shown, and outages are explained.
+        for data in (dict(status='complete', board=board), dict(status='active')):
+            adapter.fetch.return_value = data
+            ctx.send.reset_mock()
+            await ns['timerboard'](ctx)
+            self.assertIn('No active draft', ctx.send.call_args.args[0])
+        adapter.fetch.side_effect = ValueError('down')
+        ctx.send.reset_mock()
+        await ns['timerboard'](ctx)
+        self.assertIn('unavailable', ctx.send.call_args.args[0])
 
     async def test_existing_active_draft_cannot_be_overwritten(self):
         session, ns, ctx = self.setup_command('active')

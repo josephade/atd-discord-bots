@@ -157,9 +157,12 @@ class DraftState:
         self.pick_order:         list[list[int]] = []
         self.current_round:      int = 0           # 0-indexed round (snake) or overall pick counter (roundless)
         self.current_in_round:   int = 0           # 0-indexed within round (snake only; always 0 in roundless)
+        self.round_offset:      int = 0           # rounds completed before live numbered picks
         self.penalty_teams:      list[int] = []    # team indices (LeBron / MJ owners)
         self.timer_start:        str | None = None # ISO-8601 UTC
         self.paused_remaining:   int | None = None # seconds left when paused
+        self.manual_timer_pause: bool = False
+        self.pause_resume_at: str | None = None
         self.state:              str = "idle"      # idle | setup | lotto | active | complete | paused | window_paused
         self.draft_label:        str | None = None  # e.g. "ATD 101"
         self.draft_started:      str | None = None  # ISO-8601 UTC when !timerstart ran
@@ -175,6 +178,8 @@ class DraftState:
         self.pick_records:       dict = {}          # str(pick_number) -> record, see draft.py docstring below
         self.repick_queue:       list[tuple[int, int]] = []  # (team_idx, reopened_pick_num) owed an emergency repick, FIFO — front is current when sbl_enabled
         self.next_timer_override_secs: int | None = None  # force the next _start_timer duration (e.g. restoring a blocked GM's remaining time instead of a fresh clock); consumed once
+        self.timer_deadline: str | None = None
+        self.turn_ping_time: str | None = None
 
     # ── Convenience properties ────────────────────────────────────────────────
 
@@ -241,7 +246,7 @@ class DraftState:
             order = self._roundless_sorted_order()
             return order[0] if order else None
         if (not self.pick_order
-                or self.current_round >= ROUNDS
+                or self.current_round >= ROUNDS - self.round_offset
                 or self.current_round >= len(self.pick_order)):
             return None
         return self.pick_order[self.current_round][self.current_in_round]
@@ -263,7 +268,7 @@ class DraftState:
 
     @property
     def round_number(self) -> int:
-        return self.current_round + 1
+        return self.current_round + 1 + self.round_offset
 
     @property
     def pick_in_round(self) -> int:
@@ -298,11 +303,27 @@ class DraftState:
                 self.current_round += 1
             else:
                 self.current_in_round += 1
-                if self.current_in_round >= self.num_teams:
-                    self.current_in_round = 0
-                    self.current_round += 1
-                if self.current_round >= ROUNDS:
+                while self.current_round < ROUNDS - self.round_offset:
+                    if self.current_in_round >= self.num_teams:
+                        self.current_in_round = 0
+                        self.current_round += 1
+                    if self.current_round >= ROUNDS - self.round_offset or self.sbl_enabled:
+                        break
+                    if self.overall_pick not in self.current_team.get('pick_numbers', []):
+                        break
+                    # Admin-recorded picks may already satisfy upcoming slots.
+                    self.current_in_round += 1
+                if self.current_round >= ROUNDS - self.round_offset:
                     self.state = "complete"
+
+    def rebuild_budget_order(self):
+        """Use plain snake for unstarted rounds, preserving the current turn."""
+        if self.mode != 'snake+budget' or not self.pick_order:
+            return
+        start = 0 if self.state in ('idle', 'lotto') else self.current_round + 1
+        self.pick_order = build_snake_order(
+            self.num_teams, flips=False, base_order=self.pick_order[0],
+            start_round=start, existing_order=self.pick_order)
 
     def apply_penalty(self, team_idx: int):
         """Register a LeBron/MJ team and rebuild pick order from round 6 onward.
@@ -420,9 +441,14 @@ class DraftState:
                 "pick_order":       self.pick_order,
                 "current_round":    self.current_round,
                 "current_in_round": self.current_in_round,
+                "round_offset":     self.round_offset,
                 "penalty_teams":    self.penalty_teams,
                 "timer_start":      self.timer_start,
+                "timer_deadline":   self.timer_deadline,
+                "turn_ping_time": self.turn_ping_time,
                 "paused_remaining": self.paused_remaining,
+                "manual_timer_pause": self.manual_timer_pause,
+                "pause_resume_at": self.pause_resume_at,
                 "state":            self.state,
                 "draft_label":      self.draft_label,
                 "draft_started":    self.draft_started,
@@ -450,10 +476,15 @@ class DraftState:
         ds.pick_order       = d.get("pick_order", [])
         ds.current_round    = d.get("current_round", 0)
         ds.current_in_round = d.get("current_in_round", 0)
+        ds.round_offset     = d.get("round_offset", 0)
         ds.penalty_teams    = d.get("penalty_teams", [])
         ds.timer_start      = d.get("timer_start")
+        ds.timer_deadline   = d.get("timer_deadline")
+        ds.turn_ping_time = d.get("turn_ping_time")
         ds.paused_remaining = d.get("paused_remaining")
         ds.state            = d.get("state", "idle")
+        ds.manual_timer_pause = d.get("manual_timer_pause", ds.state == "paused")
+        ds.pause_resume_at = d.get("pause_resume_at")
         ds.draft_label      = d.get("draft_label")
         ds.draft_started    = d.get("draft_started")
         ds.last_skip        = d.get("last_skip")
@@ -466,4 +497,10 @@ class DraftState:
         ds.pick_records       = d.get("pick_records", {})
         ds.repick_queue       = [tuple(x) for x in d.get("repick_queue", [])]
         ds.next_timer_override_secs = d.get("next_timer_override_secs")
+        # Older mode switches saved the budget flag but left ATD's order intact.
+        if (ds.mode == 'snake+budget' and ds.pick_order
+                and ds.pick_order == build_snake_order(ds.num_teams, ds.penalty_teams,
+                                                       base_order=ds.pick_order[0])):
+            ds.rebuild_budget_order()
+            ds.save(channel_id)
         return ds
