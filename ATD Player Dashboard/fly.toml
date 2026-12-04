@@ -7,6 +7,6 @@ primary_region = 'lhr'
 [build]
 
 [[vm]]
-  memory = '2gb'
+  memory = '1gb'
   cpu_kind = 'shared'
   cpus = 1
