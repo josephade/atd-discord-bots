@@ -21,6 +21,7 @@ from champions import CHAMPIONS, MICKEY_RINGS
 from champion_teams import CHAMPION_TEAMS
 from aliases import DRAFTER_ALIASES
 from player_aliases import PLAYER_ALIASES
+from logo_wins import build_logo_wins, find_logos, canonical_team, team_key, logo_emoji_index
 
 # Raw Unicode emoji (flags, symbols) typed directly rather than as a Discord
 # custom emoji or :shortcode: — e.g. a country flag in a World Cup-themed
@@ -126,9 +127,10 @@ def _parse_lotto_drafters(drafters_part: str) -> list:
     for chunk in drafters_part.split('@')[1:]:
         chunk = re.sub(r'\s*\([^)]*\)', '', chunk)
         chunk = re.sub(r'(?<=\S)\s+#\d+.*$', '', chunk)
-        chunk = re.sub(r'[\s/]+$', '', chunk)
+        chunk = re.sub(r'[\s/<]+$', '', chunk)
         name = chunk.strip()
-        if name:
+        # Leftover of an unresolved <@id> mention, e.g. "1178791705747652678>".
+        if name and not re.fullmatch(r'!?\d+>?', name):
             names.append(name)
     return names
 
@@ -368,6 +370,19 @@ def _get_drafter_players(sheet_name: str, lottos: dict, drafters: list = None) -
     return {bucket['display']: bucket['counts'][canonical] for bucket in index.values()
             if canonical in bucket['counts']}
 
+
+def _drafter_team_history(name: str, lottos: dict, drafters: list, profiles: dict = None) -> list:
+    """Use the merchant identity registry for history; one entry per draft/team."""
+    resolve = _make_drafter_resolver(drafters, profiles)
+    canonical = resolve(name)
+    found = []
+    for draft_key, teams in sorted(lottos.items(), key=lambda item: int(re.search(r'\d+', item[0]).group())):
+        for team_name, entry in teams.items():
+            owners = {resolve(owner) for owner in entry.get('drafters', [])}
+            if canonical is not None and canonical in owners:
+                found.append((draft_key, team_name))
+    return found
+
 # ── Roster sheet helpers ──────────────────────────────────────────────────────
 
 def _fetch_draft_tab(draft_num: str):
@@ -445,49 +460,42 @@ def _resolve_emoji(raw: str) -> str:
     return raw.strip()
 
 def _find_team_roster(tab_data: list, team_query: str):
-    if not tab_data:
-        return None, []
-    q = team_query.strip().lower()
-    for row_idx, row in enumerate(tab_data):
-        for col in range(len(row)):
-            cell      = row[col].strip() if len(row) > col else ''
-            year_cell = row[col + 1].strip() if len(row) > col + 1 else ''
-            if year_cell.lower() != 'year' or not cell:
-                continue
-            if cell.lower() == q or q in cell.lower() or cell.lower() in q:
-                players = []
-                for data_row in tab_data[row_idx + 1:]:
-                    player = data_row[col].strip() if len(data_row) > col else ''
-                    yr     = data_row[col + 1].strip() if len(data_row) > col + 1 else ''
-                    if not player or yr.lower() == 'year':
-                        break
-                    players.append({'name': player, 'year': yr})
-                return cell, players
-    return None, []
+    name, players, _row, _col = _find_team_roster_with_pos(tab_data, team_query)
+    return name, players
 
 def _find_team_roster_with_pos(tab_data: list, team_query: str):
-    """Same match as _find_team_roster, but also returns the 1-indexed
-    (row, col) of the team's header cell — needed to compute an export
-    range for a real sheet screenshot."""
+    """Find a team's roster block and the 1-indexed (row, col) of its header
+    cell, which is needed to compute an export range for a sheet screenshot.
+
+    Full-name matches win. Otherwise one header with the same nickname is
+    accepted: the lotto emoji for "hornets" says New Orleans Hornets while
+    the sheet may say Charlotte Hornets."""
     if not tab_data:
         return None, [], None, None
     q = team_query.strip().lower()
+    headers = []
     for row_idx, row in enumerate(tab_data):
         for col in range(len(row)):
             cell      = row[col].strip() if len(row) > col else ''
             year_cell = row[col + 1].strip() if len(row) > col + 1 else ''
-            if year_cell.lower() != 'year' or not cell:
-                continue
-            if cell.lower() == q or q in cell.lower() or cell.lower() in q:
-                players = []
-                for data_row in tab_data[row_idx + 1:]:
-                    player = data_row[col].strip() if len(data_row) > col else ''
-                    yr     = data_row[col + 1].strip() if len(data_row) > col + 1 else ''
-                    if not player or yr.lower() == 'year':
-                        break
-                    players.append({'name': player, 'year': yr})
-                return cell, players, row_idx + 1, col + 1
-    return None, [], None, None
+            if year_cell.lower() == 'year' and cell:
+                headers.append((row_idx, col, cell))
+    match = next((h for h in headers if h[2].lower() == q or q in h[2].lower() or h[2].lower() in q), None)
+    if not match and q.split():
+        nickname = q.split()[-1]
+        same = [h for h in headers if h[2].lower().split()[-1] == nickname]
+        match = same[0] if len(same) == 1 else None
+    if not match:
+        return None, [], None, None
+    row_idx, col, cell = match
+    players = []
+    for data_row in tab_data[row_idx + 1:]:
+        player = data_row[col].strip() if len(data_row) > col else ''
+        yr     = data_row[col + 1].strip() if len(data_row) > col + 1 else ''
+        if not player or yr.lower() == 'year':
+            break
+        players.append({'name': player, 'year': yr})
+    return cell, players, row_idx + 1, col + 1
 
 def _fetch_draft_tab_ws(draft_num: str):
     """Same lookup as _fetch_draft_tab, but returns the live worksheet
@@ -777,23 +785,25 @@ def _get_champ_record(name: str) -> tuple:
             runner_ups.append(draft_num)
     return sorted(wins), sorted(runner_ups)
 
+# The Win Sheet rounds wins to whole numbers, so teams with the same rounded
+# total can be split by decimals the sheet doesn't keep. These list the
+# official order (from the reveal standings) for those ties: any Win Sheet
+# name on a team places that team ahead of tied teams listed later or not at all.
+OFFICIAL_SEED_TIEBREAKS = {
+    114: ['Shadows'],  # Klaw/Shadows 55.27W ahead of Soapz/Ccarp 55.12W
+}
+
 def _compute_seeds(drafters: list, lottos: dict) -> dict:
     """Rank each draft by TEAM win count, not by individual win-sheet row —
     a co-owned/duo team shares ONE seed slot instead of each partner getting
     their own (which inflated the seed pool past the real team count).
     Highest wins = seed #1, like a bracket seed. Ties broken by name.
     Returns {drafter_name: {draft_num: (seed, total_teams_in_draft)}}."""
-    lookup = {}
-    for d in drafters:
-        for v in _all_name_variants(d['name']):
-            lookup[v.strip().lower()] = d
+    lookup = {d['name']: d for d in drafters}
+    resolve = _make_drafter_resolver(drafters)
 
     def _resolve(raw_name):
-        for v in _all_name_variants(raw_name):
-            match = lookup.get(v.strip().lower())
-            if match:
-                return match
-        return None
+        return lookup.get(resolve(raw_name))
 
     seeds = {}
     for draft_key, teams in lottos.items():
@@ -809,7 +819,8 @@ def _compute_seeds(drafters: list, lottos: dict) -> dict:
             for raw_name in raw_co:
                 match = _resolve(raw_name)
                 if match and num in match['draft_wins']:
-                    resolved_names.append(match['name'])
+                    if match['name'] not in resolved_names:
+                        resolved_names.append(match['name'])
                     wins = match['draft_wins'][num]
             if resolved_names and wins is not None:
                 team_entries.append((resolved_names, wins))
@@ -817,7 +828,9 @@ def _compute_seeds(drafters: list, lottos: dict) -> dict:
         if not team_entries:
             continue
 
-        ranked = sorted(team_entries, key=lambda x: (-x[1], x[0][0].lower()))
+        order = {n.lower(): i for i, n in enumerate(OFFICIAL_SEED_TIEBREAKS.get(num, []))}
+        tiebreak = lambda names: min((order[n.lower()] for n in names if n.lower() in order), default=len(order))
+        ranked = sorted(team_entries, key=lambda x: (-x[1], tiebreak(x[0]), x[0][0].lower()))
         total = len(ranked)
         for i, (names, _wins) in enumerate(ranked, 1):
             for name in set(names):
@@ -889,6 +902,17 @@ class PlayerListView(discord.ui.View):
         await interaction.response.edit_message(embed=self.get_embed(), view=self)
 
 
+class LogoWinsView(PlayerListView):
+    """Render logo emojis outside a code block so Discord displays them."""
+    def get_embed(self):
+        start = self.page * self.per_page
+        embed = discord.Embed(title=self.title,
+            description=self.subtitle + '\n\n' + '\n'.join(self.lines[start:start+self.per_page]),
+            color=C_PROFILE)
+        embed.set_footer(text=f'Page {self.page+1}/{self.total_pages} · {len(self.lines)} {self.item_label} · Missing wins excluded; co-GMs count once')
+        return embed
+
+
 def _add_chunked_field(embed: discord.Embed, base_name: str, lines: list, max_chars: int = 950, code_block: bool = True):
     """Split a long list of lines across multiple fields to stay under Discord's
     1024-char-per-field limit, while keeping the same look throughout.
@@ -936,7 +960,7 @@ class ProfileView(discord.ui.View):
         ('keycommands',   '🔑 Key Commands'),
     ]
 
-    def __init__(self, guild, d: dict, profile: dict, lottos: dict, seeds: dict = None, player_counts: dict = None):
+    def __init__(self, guild, d: dict, profile: dict, lottos: dict, seeds: dict = None, player_counts: dict = None, drafters: list = None):
         super().__init__(timeout=180)
         self.guild   = guild
         self.d       = d
@@ -949,17 +973,16 @@ class ProfileView(discord.ui.View):
         self.player_counts = player_counts if player_counts is not None else _get_drafter_players(d['name'], lottos)
 
         found = []
-        for dk, draft_data in sorted(lottos.items(), key=lambda x: int(re.search(r'\d+', x[0]).group())):
-            for team_name, entry in draft_data.items():
-                if _drafter_match(d['name'], entry.get('drafters', [])):
-                    # Mk's Clippers were D1 in these split drafts; the
-                    # historical lotto storage keys incorrectly say D2.
-                    display_key = dk
-                    if (dk in ('ATD 61-D2', 'ATD 67-D2')
-                            and team_name == 'Los Angeles Clippers'
-                            and _drafter_match(d['name'], ['Mk'])):
-                        display_key = dk.removesuffix('-D2') + '-D1'
-                    found.append((display_key, team_name))
+        for dk, team_name in _drafter_team_history(d['name'], lottos, drafters or [d]):
+            # Mk's Clippers were D1 in these split drafts; the
+            # historical lotto storage keys incorrectly say D2.
+            display_key = dk
+            if (dk in ('ATD 61-D2', 'ATD 67-D2')
+                    and team_name == 'Los Angeles Clippers'
+                    and _drafter_match(d['name'], ['Mk'])):
+                display_key = dk.removesuffix('-D2') + '-D1'
+            if (display_key, team_name) not in found:
+                found.append((display_key, team_name))
         self.teams_drafted = found
 
         self._buttons = {}
@@ -1175,6 +1198,7 @@ class ProfileView(discord.ui.View):
             ("!findplayer <player>", "League-wide ranking of who's drafted a player the most"),
             ("!findbest <player>",   "Teams that got the most wins with that player"),
             ("!playerwins",          "Players ranked by cumulative team wins, 15/page"),
+            ("!logowins [team]",      "Team/logo win totals; e.g. !logowins Laker"),
         ],
         "👤  Profile": [
             ("!gmplayers <name>",             "Most drafted players across all lottos"),
@@ -2225,6 +2249,7 @@ async def cmd_setlotto(ctx, *, args: str = ''):
         lottos      = _load_lottos()
         draft_entry = {}
         skipped     = []
+        unresolved  = []
 
         for line in lines[1:]:
             line = line.strip()
@@ -2242,10 +2267,14 @@ async def cmd_setlotto(ctx, *, args: str = ''):
                         member = await ctx.guild.fetch_member(member_id)
                     except Exception:
                         pass
-                if member:
-                    sheet_name = profiles_data.get(str(member_id), {}).get('sheet_name')
-                    name_to_use = sheet_name if sheet_name else member.display_name
-                    resolved_line = resolved_line.replace(uid_match.group(0), f"@{name_to_use}")
+                sheet_name = profiles_data.get(str(member_id), {}).get('sheet_name')
+                name_to_use = sheet_name or (member.display_name if member else None)
+                if name_to_use:
+                    resolved_line = resolved_line.replace(uid_match.group(0), f" @{name_to_use}")
+                else:
+                    # Left the server and never linked: don't store "1234>" as a GM.
+                    resolved_line = resolved_line.replace(uid_match.group(0), '')
+                    unresolved.append(uid_match.group(1))
 
             sep_m = re.search(r'\s[–—-]\s', resolved_line)
             if not sep_m:
@@ -2288,7 +2317,11 @@ async def cmd_setlotto(ctx, *, args: str = ''):
                     skipped.append(emoji_name)
                     continue
 
-                _, players = _find_team_roster(tab_data, team_name)
+                found_name, players = _find_team_roster(tab_data, team_name)
+                # A nickname-only match means the sheet names the team
+                # differently (Charlotte vs New Orleans Hornets); keep the sheet's.
+                if found_name and found_name.lower() not in team_name.lower() and team_name.lower() not in found_name.lower():
+                    team_name = found_name
                 draft_entry[team_name] = {'drafters': drafter_names, 'players': players}
 
         existing_draft = lottos.get(draft_key, {})
@@ -2302,6 +2335,9 @@ async def cmd_setlotto(ctx, *, args: str = ''):
             desc += f'\n*...and {len(draft_entry) - 20} more*'
         if skipped:
             desc += f'\n\n⚠️ Unrecognised emojis (skipped): `{"`, `".join(skipped)}`'
+
+        if unresolved:
+            desc += f'\n\n⚠️ Unknown members left off (not in server, no linked profile): `{"`, `".join(unresolved)}`'
 
         embed = discord.Embed(title=f"✅ Lotto Updated — {draft_key}", description=desc or "No entries parsed.", color=C_GREEN)
         embed.set_footer(text=f"{len(draft_entry)} added/updated · {len(existing_draft)} total teams · Tab: {tab_title}")
@@ -2754,6 +2790,56 @@ async def cmd_playerwins(ctx):
     await ctx.send(embed=view.get_embed(), view=view)
 
 
+def _logo_wins_emoji(ctx, name, index):
+    return index.get(team_key(name), '🏀')
+
+
+@bot.command(name='logowins')
+async def cmd_logowins(ctx, *, args: str = ''):
+    """!logowins | !logowins Laker — recorded wins by team/logo, not by GM."""
+    if not _in_channel(ctx):
+        return
+    async with ctx.typing():
+        drafters, _, _ = _parse(await _get_raw())
+        if not drafters:
+            await ctx.send(embed=_err('Could not load Win Sheet results. Please try again shortly.'))
+            return
+        logos, gaps = await asyncio.to_thread(build_logo_wins, _load_lottos(),
+            lambda number, owners, title: _team_wins_value(number, owners, drafters, title),
+            GAMES_PER_DRAFT, _make_drafter_resolver(drafters))
+    emoji_index = logo_emoji_index((emoji.name,str(emoji))
+        for emoji in getattr(getattr(ctx,'guild',None),'emojis',[]))
+    if args.strip():
+        matches = find_logos(logos, _resolve_emoji(args))
+        if not matches:
+            await ctx.send(embed=_err('No recorded team matches that name or logo. Example: `!logowins Laker`.'))
+            return
+        if len(matches) != 1:
+            await ctx.send(embed=_err('Several teams match. Use a full name:\n' + '\n'.join(m['name'] for m in matches[:20])))
+            return
+        logo = matches[0]
+        title = f"{_logo_wins_emoji(ctx,logo['name'],emoji_index)} {logo['name']} — ATD Wins"
+        summary = (f"**{logo['wins']:,} wins** · **{logo['average']:.1f} AVG/draft** · {logo['counted']} recorded results"
+                   if logo['counted'] else 'No usable win results recorded for this team yet.')
+        summary += f"\n**{logo['missing']} appearances without usable wins** — excluded from totals and average."
+        lines = []
+        for result in logo['results']:
+            draft = f"ATD {result['draft']}" + (f" · Division {result['division']}" if result['division'] > 1 else '')
+            lines.append(f"**{draft}** — **{result['wins']:,}W**" if result['wins'] is not None else f"**{draft}** — {result['reason']}")
+        view = LogoWinsView(title=title, subtitle=summary, lines=lines, per_page=15, item_label='team appearances')
+    else:
+        ranking = [logo for logo in logos if logo['counted']]
+        if not ranking:
+            await ctx.send(embed=_err('No team logos could be matched to recorded wins yet. Missing results are not counted as zero.'))
+            return
+        lines = [f"**{i}.** {_logo_wins_emoji(ctx,t['name'],emoji_index)} **{t['name']}** — **{t['wins']:,}W** · {t['average']:.1f} avg · {t['counted']} drafts"
+                 for i,t in enumerate(ranking,1)]
+        summary = (f"Recorded results across **{gaps['drafts']} ATDs**, highest total wins first.\n"
+                   f"Excluded: {gaps['missing']} missing/conflicting results; {gaps['unsupported_divisions']} unsupported division results.")
+        view = LogoWinsView(title='🏆 Logo Wins — All-Time ATD', subtitle=summary, lines=lines, per_page=15, item_label='teams')
+    await ctx.send(embed=view.get_embed(), view=view)
+
+
 def _team_gms(draft_num: str, team_name: str, tab_title: str, lottos: dict, profiles: dict) -> list:
     """Resolve the exact team's owners in the matching draft/division."""
     division = re.search(r'\bD(\d+)\b', tab_title, re.IGNORECASE)
@@ -3066,6 +3152,8 @@ async def cmd_gmteam(ctx, *, args: str = ''):
     drafters, _, _ = _parse(raw)
     resolved_d = _find(drafters, name)
     q = (resolved_d['name'] if resolved_d else name).strip().lower()
+    resolve_owner = _make_drafter_resolver(drafters)
+    canonical_owner = resolve_owner(resolved_d['name'] if resolved_d else name)
 
     def _emoji_display(team_name):
         q = team_name.strip().lower()
@@ -3085,7 +3173,7 @@ async def cmd_gmteam(ctx, *, args: str = ''):
 
         found_team, found_entry = None, None
         for team_name, entry in draft_data.items():
-            if _drafter_match(q, entry.get('drafters', [])):
+            if canonical_owner in {resolve_owner(owner) for owner in entry.get('drafters', [])}:
                 found_team, found_entry = team_name, entry
                 break
 
@@ -3096,8 +3184,8 @@ async def cmd_gmteam(ctx, *, args: str = ''):
             return
 
         emoji_str  = _emoji_display(found_team)
-        co_owners  = [d for d in found_entry.get('drafters', [])
-                      if q not in d.lower() and d.lower() not in q and d.strip().lower() != 'deleted user']
+        co_owners  = list(dict.fromkeys(owner for raw_owner in found_entry.get('drafters', [])
+                                      if (owner := resolve_owner(raw_owner)) and owner != canonical_owner))
         co_str     = f"\nCo-owners: {', '.join(co_owners)}" if co_owners else ''
         players    = found_entry.get('players', [])
         wins_line  = _team_wins_line(draft_num, found_entry.get('drafters', []), drafters)
@@ -3119,11 +3207,7 @@ async def cmd_gmteam(ctx, *, args: str = ''):
         await ctx.send(embed=embed)
 
     else:
-        found = []
-        for dk, draft_data in sorted(lottos.items(), key=lambda x: int(re.search(r'\d+', x[0]).group())):
-            for team_name, entry in draft_data.items():
-                if _drafter_match(q, entry.get('drafters', [])):
-                    found.append((dk, team_name))
+        found = _drafter_team_history(canonical_owner, lottos, drafters)
 
         if not found:
             await ctx.send(embed=_err(f"❌ No teams found for **{name}** in any stored lotto."))
@@ -3195,7 +3279,7 @@ async def cmd_profile(ctx, *, name: str = ''):
     seeds = _compute_seeds(drafters, lottos).get(d['name'], {})
 
     counts = _get_drafter_players(d['name'], lottos, drafters)
-    view = ProfileView(ctx.guild, d, profile, lottos, seeds, player_counts=counts)
+    view = ProfileView(ctx.guild, d, profile, lottos, seeds, player_counts=counts, drafters=drafters)
     await ctx.send(embed=view.get_embed(), view=view)
 
 # ── !seed ─────────────────────────────────────────────────────────────────────

@@ -3,6 +3,9 @@
 # Values are the canonical Win Sheet name (case preserved).
 # Add entries here whenever someone changes their name.
 DRAFTER_ALIASES = {
+    # Same GM, confirmed by the owner. Match both historical name orders.
+    "clips(mk)":            "Mk(Clips)",
+    "mk":                   "Mk(Clips)",
     # Confirmed by the owner during the 2026-11-04 merchant identity audit.
     "fan":                  "Esan",
     "asoapz":               "Vishawn",

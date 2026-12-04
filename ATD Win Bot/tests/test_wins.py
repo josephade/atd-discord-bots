@@ -33,7 +33,7 @@ def command_namespace():
     tree = ast.parse((Path(__file__).resolve().parents[1] / 'bot.py').read_text(encoding='utf-8'))
     wanted = {'_safe_int', '_safe_pct', '_parse', '_find', '_name_variants', '_all_name_variants', '_drafter_match', '_shared_draft_wins', '_resolve_drafter_name', '_team_gms', '_team_wins_line', 'cmd_team', 'cmd_gmteam', 'cmd_wins', 'cmd_profile', 'PlayerListView'}
     wanted.update({'_add_chunked_field', '_player_drafter_win_results', '_canonical_player_name', '_team_wins_value', '_build_player_win_totals', 'cmd_playerwins', '_fold', '_player_key', '_roster_player_names', '_get_drafter_players', '_make_drafter_resolver',
-                   '_build_player_drafter_index', '_get_adp', '_lookup_adp_player', '_title_player', 'cmd_merchant'})
+                   '_build_player_drafter_index', '_get_adp', '_lookup_adp_player', '_title_player', 'cmd_merchant', '_drafter_team_history', '_compute_seeds'})
     nodes = [n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and n.name in wanted]
     discord = NS(
         Embed=Embed, Interaction=object, ButtonStyle=NS(secondary=2),
@@ -41,7 +41,7 @@ def command_namespace():
     )
     ns = {
         're': re, 'difflib': difflib, 'unicodedata': unicodedata,
-        'discord': discord, 'RECENT_COUNT': 5, 'C_PROFILE': 1, 'GAMES_PER_DRAFT': 82,
+        'discord': discord, 'OFFICIAL_SEED_TIEBREAKS': {114: ['Shadows']}, 'RECENT_COUNT': 5, 'C_PROFILE': 1, 'GAMES_PER_DRAFT': 82,
         'DRAFTER_ALIASES': {'old name': 'New Name'}, 'PLAYER_ALIASES': PLAYER_ALIASES,
         '_CASE_SENSITIVE_NAME_OVERRIDES': {'CEO': 'CEOOfKobeFans'},
         'bot': NS(command=lambda **kw: lambda fn: fn),

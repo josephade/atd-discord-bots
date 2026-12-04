@@ -78,3 +78,40 @@ class MerchantOwnerAliasesTests(unittest.TestCase):
                                 ('ASoapz', 'Vishawn'), ('ASoapz 💫', 'Vishawn'),
                                 ('Dark Rick', 'Rick'), ('myst imo', 'Myst')]:
             self.assertEqual(resolve(label), expected)
+
+    def test_mk_reversed_name_preserves_all_history_without_duplicate_credit(self):
+        drafters=[{'name':'Mk(Clips)','draft_wins':{112:41,114:54}}]
+        history={
+            'ATD 112':{'Houston Rockets':{'drafters':['Mk','Clips(mk)','Mk(Clips)'],
+                                        'players':[{'name':'Kawhi Leonard'}]}},
+            'ATD 114':{'Charlotte Hornets':{'drafters':['Clips(mk)'],
+                                          'players':[{'name':'Kawhi Leonard'}]}}
+        }
+        expected=[('ATD 112','Houston Rockets'),('ATD 114','Charlotte Hornets')]
+        for name in ['Mk','Clips(mk)','Mk(Clips)']:
+            self.assertEqual(self.ns['_drafter_team_history'](name,history,drafters),expected)
+            self.assertTrue(self.ns['_drafter_match'](name,['Clips(mk)']))
+        index=self.ns['_build_player_drafter_index'](drafters,history)
+        self.assertEqual(index['kawhileonard']['counts'],{'Mk(Clips)':2})
+        self.assertEqual(self.ns['_compute_seeds'](drafters,history)['Mk(Clips)'][114],(1,1))
+
+    def test_rounded_win_ties_follow_official_seed_order(self):
+        drafters=[{'name':'Ccarp','draft_wins':{114:55}},{'name':'Shadows','draft_wins':{114:55}},{'name':'Bony','draft_wins':{114:54}}]
+        history={'ATD 114':{'Los Angeles Lakers':{'drafters':['Ccarp']},'Portland Trail Blazers':{'drafters':['Shadows']},
+                            'Dallas Mavericks':{'drafters':['Bony']}}}
+        seeds=self.ns['_compute_seeds'](drafters,history)
+        self.assertEqual((seeds['Shadows'][114],seeds['Ccarp'][114],seeds['Bony'][114]),((1,3),(2,3),(3,3)))
+
+    def test_history_matches_merchant_registry_and_leaves_ambiguous_names_separate(self):
+        drafters=self.drafters+[{'name':'Hash'},{'name':'M.'}]
+        history={'ATD 114':{
+            'Team A':{'drafters':['Solid(Telluric)','Solid31','TelluricSolid31']},
+            'Team B':{'drafters':['! Ha Sh']},
+            'Team C':{'drafters':['m•']},
+            'Ambiguous':{'drafters':['Solid(Other GM)']},
+            'CEO team':{'drafters':['CEO']},
+            'Ceo team':{'drafters':['Ceo']}
+        }}
+        for name,team in [('TelluricSolid31','Team A'),('Hash','Team B'),('M.','Team C'),
+                          ('CEOOfKobeFans','CEO team'),('CeoKelvin','Ceo team')]:
+            self.assertEqual(self.ns['_drafter_team_history'](name,history,drafters),[('ATD 114',team)])
