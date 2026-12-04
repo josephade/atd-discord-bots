@@ -27,7 +27,39 @@ PRICE_RE=re.compile(r'\(?\s*(-?\$\s*-?\d+(?:\.\d+)?)\s*\)?')
 POSITION_RE=re.compile(r'\s+(?:bench(?:\s+(?:PG|SG|SF|PF|C))?|PG|SG|SF|PF|C)\s*$',re.I)
 
 
-PHASES={'snake':'R1–5 · $100 cap · budget snake',
+def _logo_team(logo):
+    """Team named by an emoji, ignoring its server, ~N suffix and variant."""
+    from team_logos import _NAMES
+    custom=re.search(r'<a?:([^:<>]+):\d+>',logo) or re.search(r':([^:\s]+):',logo)
+    name=re.sub(r'~\d+$','',custom[1] if custom else logo.strip()).casefold()
+    squeeze=lambda value:re.sub(r'[^a-z0-9]','',value.casefold())
+    # Try the name as written first: 76ers and TOR2 are real names.
+    plain=squeeze(name);base=re.sub(r'^(?:old|\d+)|(?:old|\d+)+$','',plain)
+    for candidate in (name,plain,base):
+        if candidate in _NAMES:return _NAMES[candidate].casefold()
+        if candidate in ('wolves','twolves','minnesota'):return 'minnesota timberwolves'
+        found={t.casefold() for t in _NAMES.values() if candidate and candidate in (squeeze(t),squeeze(t.split()[-1]))}
+        if len(found)==1:return found.pop()
+    return name
+
+
+def own_logo(raw,logo):
+    """Any version of the GM's team logo counts; the author identifies the team."""
+    return logo_matches(raw,logo) or _logo_team(raw)==_logo_team(logo)
+
+
+def logo_team_index(raw,teams,pick_number):
+    """Team a commissioner's logo names; shared franchises use the pick number."""
+    matches=[i for i,t in enumerate(teams) if own_logo(raw,t['logo'])]
+    owed=[i for i in matches if any(p['pick_number']==pick_number for p in teams[i].get('open_picks',[]))]
+    exact=[i for i in matches if logo_matches(raw,teams[i]['logo'])]
+    for group in (owed,matches,exact):
+        if len(group)==1:return group[0]
+    return None
+
+
+BUDGET=90  # R1–5 cap per team.
+PHASES={'snake':f'R1–5 · ${BUDGET} cap · budget snake',
         'snap_pending':'Applying the snap — picks held',
         'middle':'R6–8 · roundless · ADP only · no spending cap',
         'unsnap_pending':'Restoring snapped players — picks held',
@@ -66,14 +98,14 @@ class ThanosTheme(AnonDraftTheme):
     requires_roster_submission=False
 
     def default_settings(self):
-        return {**super().default_settings(),'rounds':10,'budget':100,'require_price':True,
+        return {**super().default_settings(),'rounds':10,'budget':BUDGET,'require_price':True,
                 'require_flux':False,'snap_count':150,'base_timer_minutes':60,
                 'round_timer_schedule':True,'decay_minutes':10,'floor_minutes':0,
                 'pool_spreadsheet_id':POOL_SPREADSHEET_ID,'pool_tab':POOL_TAB_NAME}
 
     def _settings(self,ctx):
         # Structural rules cannot be silently changed with generic settings.
-        return {**super()._settings(ctx),'rounds':10,'budget':100,'require_price':True,'require_flux':False,
+        return {**super()._settings(ctx),'rounds':10,'budget':BUDGET,'require_price':True,'require_flux':False,
                 'snap_count':150,'round_timer_schedule':True,'decay_minutes':10,'floor_minutes':0}
 
     async def setup_teams(self,ctx,text):
@@ -103,7 +135,7 @@ class ThanosTheme(AnonDraftTheme):
             ctx.save_state(state)
         board=await asyncio.to_thread(sheets.ensure_thanos_board,source,tab,ctx.draft_id,ctx.state['thanos_pool'])
         state=ctx.state;state['thanos_board']=board;ctx.save_state(state)
-        await self._public(ctx,f'**Thanos Draft** · No Flux\nR1–5: $100 cap and normal budget snake. After R5: 150 undrafted players snap. '
+        await self._public(ctx,f'**Thanos Draft** · No Flux\nR1–5: ${BUDGET} cap and normal budget snake. After R5: 150 undrafted players snap. '
                            'R6–8: roundless, ADP only, no cap. After R8: unsnap. R9–10: roundless, off-ADP players allowed.\n'
                            f'ADP: <{board["url"]}>\nGMs: pick in this channel with `1. :YourEmoji: Player Name $Price Year`. Your team emoji is required; year is optional.')
         # The caller marks the draft active after start returns. The existing
@@ -131,7 +163,7 @@ class ThanosTheme(AnonDraftTheme):
                 await self._public(ctx,'Snap board update failed. Picks are held and the chosen 150 players are saved. Commissioner: retry with `!theme resume '+str(ctx.draft_id)+'`.')
                 return False
             state=ctx.state;state['thanos_phase']='middle';ctx.save_state(state)
-            await self._public(ctx,'**SNAP! 150 undrafted ADP players are unavailable.** R6–8 are now roundless. The $100 cap is removed; spending still determines priority. Off-ADP players are blocked.')
+            await self._public(ctx,f'**SNAP! 150 undrafted ADP players are unavailable.** R6–8 are now roundless. The ${BUDGET} cap is removed; spending still determines priority. Off-ADP players are blocked.')
         state=ctx.state
         if state['thanos_phase']=='middle' and all(count(t)>=8 for t in state['teams']):
             state['thanos_phase']='unsnap_pending';ctx.save_state(state)
@@ -204,12 +236,12 @@ class ThanosTheme(AnonDraftTheme):
 
     def _check_budget(self,ctx,team,price):
         if price is None or not math.isfinite(float(price)):return 'Include a finite price, even $0.'
-        if ctx.state.get('thanos_phase')=='snake' and team.get('budget_spent',0)+price>100:
-            return f'Your team has ${100-team.get("budget_spent",0):g} left of its $100 R1–5 budget.'
+        if ctx.state.get('thanos_phase')=='snake' and price>0 and team.get('budget_spent',0)+price>BUDGET:
+            return f'Your team has ${max(0,BUDGET-team.get("budget_spent",0)):g} left of its ${BUDGET} R1–5 budget.'
         return None
 
     def _budget_note(self,ctx,team):
-        if ctx.state.get('thanos_phase')=='snake':return f'R1–5 budget remaining: **${100-team.get("budget_spent",0):g}** of **$100**.\n'
+        if ctx.state.get('thanos_phase')=='snake':return f'R1–5 budget remaining: **${max(0,BUDGET-team.get("budget_spent",0)):g}** of **${BUDGET}**.\n'
         return f'**No spending cap.** Total spent for roundless priority: **${team.get("budget_spent",0):g}**.\n'
 
     def _parse_submission(self,ctx,text):
@@ -242,16 +274,25 @@ class ThanosTheme(AnonDraftTheme):
             return self._pick_instructions(ctx)+'. Direct picks are accepted only in the selection channel.'
         async with draft_lock(ctx.draft_id):
             if ctx.draft['status']!='active':return 'The draft is paused or has finished. No pick was accepted.'
-            state=ctx.state;index=drafter['state'].get('team_index')
-            if index is None or index>=len(state['teams']):return 'You are not registered on a team in this draft.'
-            team=state['teams'][index]
-            if drafter['id'] not in team['member_ids']:return 'You are not registered on this team.'
+            from public_picks import is_commissioner
+            commissioner=message is not None and is_commissioner(getattr(message,'author',None))
+            state=ctx.state
             text=text.strip()
             numbered=PICK_NUMBER_RE.match(text)
             if numbered:text=text[numbered.end():]
             logo=LOGO_RE.match(text)
+            index=drafter['state'].get('team_index') if drafter else None
+            if commissioner and logo:
+                # Commissioners pick for whichever team's logo they post.
+                index=logo_team_index(logo[1],state['teams'],int(numbered[1]) if numbered else state.get('live_pick_number'))
+                if index is None:return f'{logo[1]} does not match one team in this draft. No pick was accepted.'
+            if index is None or index>=len(state['teams']):
+                if not commissioner:return 'You are not registered on a team in this draft.'
+                index=None
+            team=state['teams'][index] if index is not None else None
+            if not commissioner and drafter['id'] not in team['member_ids']:return 'You are not registered on this team.'
             if logo:
-                if not logo_matches(logo[1],team['logo']):return 'Use your own team logo when submitting a pick.'
+                if not commissioner and not own_logo(logo[1],team['logo']):return f"Use your own team logo when submitting a pick. Your registered logo is {team['logo']}."
                 text=text[logo.end():]
             elif message is not None:
                 number=numbered[1] if numbered else ctx.state.get('live_pick_number') or 1

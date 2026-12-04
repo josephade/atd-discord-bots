@@ -94,7 +94,7 @@ class ThanosTests(unittest.IsolatedAsyncioTestCase):
         member=db.get_drafter(self.a)
         self.assertIn('Include a price',await self.theme.on_pick(self.ctx,member,'Player0'))
         self.assertIn('costs $10',await self.theme.on_pick(self.ctx,member,'Player0 $9'))
-        state=self.ctx.state;state['teams'][0]['budget_spent']=95;self.ctx.save_state(state)
+        state=self.ctx.state;state['teams'][0]['budget_spent']=85;self.ctx.save_state(state)
         self.assertIn('$5',await self.theme.on_pick(self.ctx,member,'Player0 $10'))
         self.assertEqual(db.get_picks(self.id,self.a),[])
         state=self.ctx.state;state['teams'][0]['budget_spent']=0;self.ctx.save_state(state)
@@ -185,7 +185,7 @@ class ThanosTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(before,self.ctx.state)
         db.update_draft_settings(self.id,{'require_flux':True,'budget':500,'rounds':20,'snap_count':1})
         settings=self.theme._settings(self.ctx)
-        self.assertEqual((settings['budget'],settings['rounds'],settings['snap_count']),(100,10,150))
+        self.assertEqual((settings['budget'],settings['rounds'],settings['snap_count']),(90,10,150))
         self.assertFalse(settings['require_flux'])
         from flux_gate import hold_for_round
         self.assertFalse(hold_for_round(self.ctx,self.ctx.state,2))
@@ -231,21 +231,62 @@ class ThanosTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_other_server_copy_of_own_logo_is_accepted(self):
         from themes.thanos import own_logo
-        for registered in ('<:MIN:1>','<:Minn:1>','<:Timberwolves:1>','<:MinnesotaTimberwolves:1>'):
-            teams=[{'logo':registered},{'logo':'<:Knicks:2>'}]
-            for typed in ('<:MIN:999>','<:MIN~7:999>'):
-                self.assertTrue(own_logo(typed,0,teams),(typed,registered))
-                self.assertFalse(own_logo(typed,1,teams))
-        # Two versions of one team in the same draft still need the exact emoji.
-        teams=[{'logo':'<:MIN:1>'},{'logo':'<:Minn:2>'}]
-        self.assertTrue(own_logo('<:MIN:1>',0,teams))
-        self.assertFalse(own_logo('<:Minn:2>',0,teams))
-        self.assertFalse(own_logo('<:MIN:999>',0,teams))
-        state=self.ctx.state;state['teams'][0]['logo']='<:MIN:1>';self.ctx.save_state(state)
+        names=('MIN','Min','MIN~1','MIN~2','MIN~6','MIN~7','MIN2','MIN_Old','Minn','Wolves','Timberwolves','Timberwolves_Old','MinnesotaTimberwolves')
+        for typed in names:
+            for registered in [f'<:{n}:1>' for n in names]+['<:MIN:1> Timberwolves',':MIN~3:']:
+                self.assertTrue(own_logo(f'<:{typed}:999>',registered),(typed,registered))
+            for other in ('<:MIL:2>','<:MIA:2>','<:MEM:2>','<:Knicks:2>','<:76ers:2>','🐺'):
+                self.assertFalse(own_logo(f'<:{typed}:999>',other),(typed,other))
+        self.assertFalse(own_logo('<:TOR2:1>','<:Knicks:2>'))
+        self.assertTrue(own_logo('<:76ers~2:1>','<:76ers:2>'))
+        state=self.ctx.state;state['teams'][0]['logo']='<:MIN:1>';state['teams'][1]['logo']='<:Minn:2>';self.ctx.save_state(state)
         message,reply=await self.post(self.a,'1. <:MIN:999> Player0 $10')
         self.assertEqual(reply,'')
         self.assertEqual(db.get_picks(self.id,self.a),['Player0'])
         message.add_reaction.assert_awaited_once_with('✅')
+
+    async def test_commissioner_can_pick_for_any_team_by_logo(self):
+        import public_picks
+        person=lambda uid,admin=False,roles=(),bot=False:SimpleNamespace(id=uid,bot=bot,guild_permissions=SimpleNamespace(administrator=admin),
+                                                                 roles=[SimpleNamespace(name=r) for r in roles])
+        state=self.ctx.state
+        state['teams'][0]['logo']='<:MIN:1>';state['teams'][1]['logo']='<:Hornets:2>'
+        self.ctx.save_state(state)
+        async def send(author,content):
+            message=SimpleNamespace(id=78,content=content,author=author,guild=SimpleNamespace(id=1),channel=SimpleNamespace(id=2),add_reaction=AsyncMock())
+            _,member=public_picks.resolve(1,2,author.id,public_picks.is_commissioner(author))
+            return message,await self.theme.on_pick(DraftContext(self.bot,self.id,message=message),member,content)
+        # The Hornets GM has no commissioner powers: still own team only.
+        _,reply=await send(person(102),'1. <:MIN~6:9> Player0 $10')
+        self.assertIn('Use your own team logo',reply)
+        commissioner=person(102,roles=['LeComissioner'])
+        for content,expected in (('1. <:Knicks:5> Player0 $10','does not match one team'),('1. Player0 $10','team emoji'),
+                                 ('1. <:MIN:9> Player0 $9','costs $10'),('1. <:Hornets:2> Player0 $10','not on the clock'),
+                                 ('2. <:MIN:9> Player0 $10','#1')):
+            _,reply=await send(commissioner,content)
+            self.assertIn(expected,reply)
+        self.assertEqual(db.get_picks(self.id,self.a),[])
+        message,reply=await send(commissioner,'1. <:MIN~6:9> Player0 $10')
+        self.assertEqual(reply,'')
+        self.assertEqual(db.get_picks(self.id,self.a),['Player0'])
+        self.assertEqual(db.get_picks(self.id,self.b),[])
+        message.add_reaction.assert_awaited_once_with('✅')
+        # An administrator who is not a GM in this draft can also enter picks.
+        _,reply=await send(person(999,admin=True),'2. <:Hornets:2> Player1 $10')
+        self.assertEqual(reply,'')
+        self.assertEqual(db.get_picks(self.id,self.b),['Player1'])
+        self.assertFalse(public_picks.is_commissioner(person(5,admin=True,bot=True)))
+        with self.assertRaises(ValueError):await send(person(998),'3. <:Hornets:2> Player2 $10')
+
+    async def test_budget_cap_is_90_in_the_snake_stage(self):
+        state=self.ctx.state;team=state['teams'][0]
+        team['budget_spent']=80
+        self.assertFalse(self.theme._check_budget(self.ctx,team,10))
+        self.assertIn('$10 left of its $90',self.theme._check_budget(self.ctx,team,11))
+        # A team already over the cap can still finish with $0 players.
+        team['budget_spent']=95
+        self.assertFalse(self.theme._check_budget(self.ctx,team,0))
+        self.assertIn('$0 left of its $90',self.theme._check_budget(self.ctx,team,1))
 
     async def test_unicode_team_emoji_is_accepted(self):
         state=self.ctx.state;state['teams'][0]['logo']='🦅';self.ctx.save_state(state)

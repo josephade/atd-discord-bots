@@ -2072,7 +2072,7 @@ async def cmd_pick(ctx, *, text: str = ''):
     """!pick <player> — make your pick (Pack Draft, Anonymous Draft)."""
     if ctx.guild:
         import public_picks
-        try:resolved=public_picks.resolve(ctx.guild.id,ctx.channel.id,ctx.author.id)
+        try:resolved=public_picks.resolve(ctx.guild.id,ctx.channel.id,ctx.author.id,public_picks.is_commissioner(ctx.author))
         except ValueError as exc:
             await ctx.send(str(exc));return
         if resolved is None:return
@@ -2493,7 +2493,7 @@ async def cmd_submitroster(ctx, *, text: str = ''):
 @bot.command(name='thanoshelp')
 async def cmd_thanoshelp(ctx):
     embed=discord.Embed(title='Thanos Draft',color=0x9B59B6,
-        description='No Flux. R1–5: $100 cap and normal budget snake. After R5: 150 undrafted ADP players snap. '
+        description='No Flux. R1–5: $90 cap and normal budget snake. After R5: 150 undrafted ADP players snap. '
                     'R6–8: roundless, ADP only, no cap. After everyone has eight players: unsnap. '
                     'R9–10: roundless, off-ADP players allowed for $0. Players keep their starting prices.')
     embed.add_field(name='GM commands',inline=False,
@@ -2790,7 +2790,8 @@ async def _handle_public_pick(message: discord.Message):
     if not public_picks.NUMBERED_PICK_RE.fullmatch(text):
         return
     try:
-        resolved = public_picks.resolve(message.guild.id, message.channel.id, message.author.id)
+        resolved = public_picks.resolve(message.guild.id, message.channel.id, message.author.id,
+                                        public_picks.is_commissioner(message.author))
     except ValueError:
         return  # Spectators may post numbered messages without a bot reply.
     if not resolved:
