@@ -66,5 +66,39 @@ class BalancedScoringTests(unittest.TestCase):
             self.assertEqual(hashlib.sha256(json.dumps(game,sort_keys=True).encode()).hexdigest(),digest)
 
 
+    def test_35_loaded_offense_outscores_a_weaker_one_without_changing_winners(self):
+        s=series(stacked([32,28,26,24,22]),stacked([18,16,15,14,12]))
+        scores=[]
+        for i in range(40):
+            old=engine.simulate(copy.deepcopy(s),i%7+1,'talent-'+str(i),version='3.4')
+            new=engine.simulate(copy.deepcopy(s),i%7+1,'talent-'+str(i))
+            self.assertEqual(new['winner'],old['winner'])
+            self.assertEqual(new['scores'][0]>new['scores'][1],old['scores'][0]>old['scores'][1])
+            scores.append(new['scores'])
+        high=statistics.mean(x[0] for x in scores);low=statistics.mean(x[1] for x in scores)
+        self.assertGreater(high,low+8)
+        self.assertLess(high,140)
+
+    def test_35_starters_keep_their_own_per_minute_scoring_floor(self):
+        season=[30,25,20,18,15,9,8,7,6,5];pull=[1.2,1.1,1,1,.9,.5,.5,.5,.5,.5]
+        keep=offense._retention(season,pull,118,[.9]*5+[.45]*5,ceiling=1.03,personal_cap=1.03,absolute=True)
+        self.assertAlmostEqual(sum(x*k for x,k in zip(season,keep)),118,delta=.5)
+        self.assertTrue(all(.9-1e-9<=k<=1.03+1e-9 for k in keep[:5]),keep)
+        # If the score cannot cover every floor, the floors shrink together.
+        keep=offense._retention(season,pull,95,[.9]*5+[.45]*5,ceiling=1.03,personal_cap=1.03,absolute=True)
+        self.assertAlmostEqual(sum(x*k for x,k in zip(season,keep)),95,delta=.5)
+
+    def test_35_box_score_carries_each_scoring_target(self):
+        s=series(stacked([34,28,24,22,18]),stacked([20,20,20,20,20]))
+        g=engine.simulate(copy.deepcopy(s),1,'target')
+        self.assertTrue(all('scoring_target' in row for box in g['boxes'] for row in box))
+
+    def test_engine_34_stays_frozen(self):
+        s=dict(id=1,base=4700,penalty_high=0,penalty_low=0,hca=1000,high=dict(roster=roster('A')),low=dict(roster=roster('B')))
+        expected={"0": "ff7d45f2b6ca218247986368224d466266a96d8cdb9d9703a7e7160a406b3554", "1": "32fe381d72c21ba5bf418186d0dd800b617038516d0ca99c386273c234f4f52d", "2": "598c9a803b83d54d100ac914607e6764324a35830157b5ff6ed015f9085ee5a0", "3": "dc6816f6064ffd0fee4a4a3abc37302de03eb5234dd563d593a029acac828d81", "25": "8b2b03ace42dc99b15bd9f5c2c843c105ca77693c88aa32f465eed88f902ab0d"}
+        for seed,digest in expected.items():
+            game=engine.simulate(copy.deepcopy(s),1,seed,version='3.4')
+            self.assertEqual(hashlib.sha256(json.dumps(game,sort_keys=True).encode()).hexdigest(),digest)
+
 if __name__=='__main__':
     unittest.main()

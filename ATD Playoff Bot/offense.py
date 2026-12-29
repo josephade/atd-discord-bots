@@ -74,6 +74,15 @@ SCORING_MINUTES=[35]*5+[13]*5
 STAR_CONCENTRATION=1.4
 SCORING_ENV_EXP=.4
 BENCH_SHARE=.7
+# Engine 3.5: tighter, minutes-true scoring (see make_box balanced>=3).
+# Starter/bench floors are fractions of the player's own per-minute season
+# scoring; stars lead via concentration; defense costs about 5-10%.
+FLOORS_35=(.90,.45)
+CEILING_35=1.03
+PERSONAL_CAP_35=1.03
+BENCH_SHARE_35=.7
+DEFENSE_35=.4
+CONCENTRATION_35=1.8
 
 
 def projected_points(roster):
@@ -86,7 +95,17 @@ def scoring_environment(series):
     return sum(108*(projected_points(series[k]['roster'])/112)**SCORING_ENV_EXP for k in ('high','low'))/2
 
 
-def _retention(season,pull,score,floors,ceiling=1.20,personal_cap=1.05):
+# Loaded offenses score more than the opponent (about 130-135 at the top).
+SCORE_TALENT_35=1.0
+TEAM_ENV_EXP_35=.9
+
+
+def team_environment(roster):
+    """Engine 3.5: one team's talent-based scoring level."""
+    return 108*(projected_points(roster)/112)**TEAM_ENV_EXP_35
+
+
+def _retention(season,pull,score,floors,ceiling=1.20,personal_cap=1.05,absolute=False):
     """Fractions of season scoring kept, summing (weighted) to the game score."""
     total=sum(season)
     if total<=0:return [1.0]*len(season)
@@ -96,10 +115,15 @@ def _retention(season,pull,score,floors,ceiling=1.20,personal_cap=1.05):
         c=score/max(1e-9,sum(x*k for x,k in zip(season,[p for p in pull])))
         keep=[c*p for p in pull]
         average=score/total
-        low=[f*average for f in floors]
-        keep=[min(cap,max(lo,min(ceiling*average,k))) for k,lo in zip(keep,low)]
+        if absolute:
+            # 3.5: floors are fractions of the player's own season rate,
+            # shrunk only if the team's score cannot cover them all.
+            need=sum(x*f for x,f in zip(season,floors))
+            low=[f*min(1,.97*score/max(1e-9,need)) for f in floors];top=ceiling
+        else:low=[f*average for f in floors];top=ceiling*average
+        keep=[min(cap,max(lo,min(top,k))) for k,lo in zip(keep,low)]
         # Rescale the unclamped players so the team total still matches.
-        fixed=[k in (cap,lo,ceiling*average) for k,lo in zip(keep,low)]
+        fixed=[k in (cap,lo,top) for k,lo in zip(keep,low)]
         rest=score-sum(x*k for x,k,f in zip(season,keep,fixed) if f)
         free=sum(x*k for x,k,f in zip(season,keep,fixed) if not f)
         if free<=0:break
@@ -174,9 +198,14 @@ def make_box(rng,players,score,context,roles,coupled=False,dynamic=False,skill_u
         for i,p in enumerate(players):
             priority=p['profile'].get('scoring_priority')
             lead=1.10 if priority==1 else 1.05 if priority==2 else 1
-            if i>=5:lead*=BENCH_SHARE
-            pull.append((rates[i]/mean_rate)**(STAR_CONCENTRATION-1)*lead)
-        keep=_retention(season,pull,score,[.85]*5+[.5]*(len(players)-5))
+            if i>=5:lead*=BENCH_SHARE_35 if balanced>=3 else BENCH_SHARE
+            pull.append((rates[i]/mean_rate)**((CONCENTRATION_35 if balanced>=3 else STAR_CONCENTRATION)-1)*lead)
+        if balanced>=3:
+            # 3.5: every player stays close to his own season scoring at his
+            # minutes; bench scoring follows minutes rather than a flat cut.
+            keep=_retention(season,pull,score,[FLOORS_35[0]]*5+[FLOORS_35[1]]*(len(players)-5),
+                            ceiling=CEILING_35,personal_cap=PERSONAL_CAP_35,absolute=True)
+        else:keep=_retention(season,pull,score,[.85]*5+[.5]*(len(players)-5))
         targets=[x*k for x,k in zip(season,keep)]
         per_shots=[]
         for p,plan in zip(players,plans):
@@ -198,7 +227,14 @@ def make_box(rng,players,score,context,roles,coupled=False,dynamic=False,skill_u
             # Defense already costs efficiency; touches take only half its weight.
             # 3.1 keeps the full size/strength touch effect (half is in tactic).
             physical=plan['physical']**.5 if balanced>=2 else 1
-            plan['weight']=targets[i]/per_shot*plan['tactic']**.5*physical*plan.get('usage_form',1)
+            if balanced>=3:
+                # 3.5: defense counts once. Shots are sized from the player's
+                # matchup efficiency, so expected points are target*tactic**k
+                # (tactic already includes access and size/strength).
+                ratio=matchups.clamp(matchups.per36(p,'fta',4)/max(1,matchups.per36(p,'fga',14)),0,1.2)
+                matchup_shot=max(.6,2*plan['two']*(1-plan['share'])+3*plan['three']*plan['share']+ratio*plan['ft'])
+                plan['weight']=targets[i]/matchup_shot*plan['tactic']**DEFENSE_35*plan.get('usage_form',1)
+            else:plan['weight']=targets[i]/per_shot*plan['tactic']**.5*physical*plan.get('usage_form',1)
     if skill_usage:
         # Fewer shots than the player's own season means better ones, and the
         # reverse. Bounded; uses expected touches, never realized outcomes.
@@ -261,6 +297,8 @@ def make_box(rng,players,score,context,roles,coupled=False,dynamic=False,skill_u
         else:
             row['fgm']+=1
             if value==3:row['tpm']+=1
+    if balanced>=3:
+        for row,plan in zip(box,plans):row['scoring_target']=round(plan['target_points'],2)
     if dynamic:
         for row,plan in zip(box,plans):
             row.update(game_usage_multiplier=round(plan['usage_form'],4),game_shooting_form=round(plan['form'],4),
