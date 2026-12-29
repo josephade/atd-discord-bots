@@ -118,10 +118,11 @@ def allocation(players,allowed,played,remaining,caps,excluded,bench_targets=None
                 slide=0 if pos==i%5 else 1
             edges[i,pos]=edge(i,10+pos,remaining,slide)
         if pecking and i>=5 and not deep_reserve(players[i]):
-            # 3.1: rather than play a 300+ ADP reserve (or bring back a
-            # fouled-out player), a sub may cover one position over.
+            # Rather than play a 300+ ADP reserve (or bring back a fouled-out
+            # player), a sub may cover one position over. 3.2 prices this above
+            # any eligible sub's overtime minutes, so it is a true last resort.
             for pos in adjacent(allowed[i]):
-                edges[i,pos]=edge(i,10+pos,remaining,3000)
+                edges[i,pos]=edge(i,10+pos,remaining,15000 if pecking>=2 else 3000)
     for pos in range(5):edge(10+pos,sink,remaining,0)
     flow=0
     while flow<5*remaining:

@@ -135,6 +135,22 @@ class MultiPositionRotationTests(unittest.TestCase):
         self.assertGreater(position_minutes[6].get('PG',0),0)
         self.assertTrue(any(e.get('player')==p[6]['name'] and e['position']=='PG' for e in exceptions))
 
+    def test_engine_31_stays_frozen(self):
+        s=dict(id=1,base=4700,penalty_high=0,penalty_low=0,hca=1000,high=dict(roster=roster('A')),low=dict(roster=roster('B')))
+        expected={"0": "d68b80691b7d3cf3a505c67b5de43b6a20d38a2a0cecbd54968582a25439ac00", "1": "7d52aeb7d02c48e8969b457e0bc39ba49a65336970ff6865c9d2ff5272646f9a", "2": "bf83aa8a24334c9e5bbbc45d7ea1395915b5923c2043d26e342963983e514f49", "3": "a12e5742922d4ce7e35829684f514809b68d72cf1cd93040d256e6de3f33bac4", "25": "0199cef884e527e3b7582a03bcd6e5ca620e572fd46d520a36fbdc8bd5e379eb"}
+        for seed,digest in expected.items():
+            game=engine.simulate(copy.deepcopy(s),1,seed,version='3.1')
+            self.assertEqual(hashlib.sha256(json.dumps(game,sort_keys=True).encode()).hexdigest(),digest)
+
+    def test_no_out_of_position_minutes_without_a_deep_reserve(self):
+        s=dict(id=1,base=4700,penalty_high=0,penalty_low=0,hca=1000,high=dict(roster=roster('A')),low=dict(roster=roster('B')))
+        for seed in range(12):
+            game=engine.simulate(copy.deepcopy(s),1,str(seed))
+            for side in (0,1):
+                fouled=any(r.get('fouled_out') for r in game['boxes'][side])
+                covers=[e for e in game['rotation_exceptions'][side] if 'player' in e]
+                self.assertTrue(fouled or not covers,covers)
+
     def test_engine_30_stays_frozen(self):
         s=dict(id=1,base=4700,penalty_high=0,penalty_low=0,hca=1000,high=dict(roster=roster('A')),low=dict(roster=roster('B')))
         expected={"0": "e0fe1d115bfea9adf7c2ae04ab42867d726cc825b8eceb6e172676d94ea1fbb3", "1": "3521b83127ed9ec5018481ebeee53e42ecc94ab37b67ab17e631249d61984c1b", "2": "3d9eb905f2881282030b9935bc4f06ed43decd3779d22708f5f04cb8ad4489a2", "3": "4d17a7f603927fa87f5d30cc5ef669931654357afdb7b0386b0e6266c92579b9", "25": "1147d0e28fd52362129d7597518fd8151a391e536ed35d2180ffde5447a612c0"}
