@@ -135,6 +135,62 @@ class MultiPositionRotationTests(unittest.TestCase):
         self.assertGreater(position_minutes[6].get('PG',0),0)
         self.assertTrue(any(e.get('player')==p[6]['name'] and e['position']=='PG' for e in exceptions))
 
+    def toronto(self):
+        import adp_impact
+        names=['Darius Garland','Mitch Richmond','Jalen Williams','Draymond Green','Kareem Abdul-Jabbar',
+               'Lonzo Ball','Wesley Matthews','Dominique Wilkins','Blake Griffin','Kristaps Porzingis']
+        p=engine.validate_roster([dict(name=n,year='') for n in names])
+        adp_impact.attach(p);rotation.attach(p)
+        for player in p:player['profile']['pf']=0
+        return p
+
+    def engine_33(self,p,seed=3):
+        return rotation.rotation(random.Random(seed),p,modern.ROTATION,24,False,minute_cap=36,hard_cap=True,
+            ot_star_cap=40,star_adp=120,bench_targets=engine.BENCH_TARGETS_30,pecking=3)
+
+    def test_33_only_backup_pg_plays_even_with_a_300_adp(self):
+        p=self.toronto()
+        self.assertTrue(rotation.deep_reserve(p[5]))   # Lonzo Ball is ADP 300+
+        minutes,_,_,position_minutes,exceptions=result=self.engine_33(p)
+        self.assert_rotation(p,result,48)
+        self.assertGreaterEqual(position_minutes[5].get('PG',0),10)   # Lonzo backs up Garland
+        self.assertNotIn('PG',position_minutes[6])                    # Wes Matthews stays at SG
+        self.assertFalse([e for e in exceptions if 'player' in e])
+
+    def test_33_every_sub_under_300_adp_plays(self):
+        p=self.toronto()
+        minutes,_,_,position_minutes,_=self.engine_33(p)
+        self.assertGreaterEqual(minutes[9],8)          # Kristaps Porzingis gets backup-big minutes
+        for i in range(5,10):
+            if not rotation.deep_reserve(p[i]):self.assertGreaterEqual(minutes[i],6,p[i]['name'])
+        self.assertTrue(all(34<=m<=36 for m in minutes[:5]))
+
+    def test_33_iowa_still_sits_its_300_adp_reserves(self):
+        p=self.iowa()
+        minutes,_,_,_,_=self.engine_33(p)
+        self.assertGreaterEqual(minutes[8],22)          # Anthony Mason
+        self.assertLessEqual(minutes[9],2)              # Mychal Thompson
+        self.assertEqual(minutes[5],0)                  # Ty Lawson
+
+    def test_33_mcdyess_is_still_the_sixth_man(self):
+        import adp_impact
+        names=['Deron Williams','Devin Booker','Andre Iguodala','Anthony Davis','Bill Walton',
+               'Isaiah Thomas','Kirk Hinrich','Josh Howard','Brandon Ingram','Antonio Mcdyess']
+        p=engine.validate_roster([dict(name=n,year='') for n in names])
+        adp_impact.attach(p);rotation.attach(p)
+        for player in p:player['profile']['pf']=0
+        minutes,_,_,position_minutes,_=result=self.engine_33(p)
+        self.assert_rotation(p,result,48)
+        self.assertGreaterEqual(minutes[9],18)
+        self.assertGreaterEqual(position_minutes[3].get('C',0),8)
+
+    def test_engine_32_stays_frozen(self):
+        s=dict(id=1,base=4700,penalty_high=0,penalty_low=0,hca=1000,high=dict(roster=roster('A')),low=dict(roster=roster('B')))
+        expected={"0": "6e90dfd50674e69f31f8043b3c0ea2daf1c2b5b1f8f33cca0c84eb68a77649e0", "1": "f5c389a10a07c70b29f6e5cd3530d9a4e3fa6118a6d2e25fb16d49632814b5b8", "2": "4a03259d7ee8e631d6350f10e00d50b63596fb583f77ec863802036822414734", "3": "3eeab1be64c392daeb8645032d79e705ddeb7b10662457ea609c1fd72698d6e8", "25": "f03e754b745f823957b696ae560c74153ccb63cf51c63820f5a191c408fc7c3f"}
+        for seed,digest in expected.items():
+            game=engine.simulate(copy.deepcopy(s),1,seed,version='3.2')
+            self.assertEqual(hashlib.sha256(json.dumps(game,sort_keys=True).encode()).hexdigest(),digest)
+
     def test_engine_31_stays_frozen(self):
         s=dict(id=1,base=4700,penalty_high=0,penalty_low=0,hca=1000,high=dict(roster=roster('A')),low=dict(roster=roster('B')))
         expected={"0": "d68b80691b7d3cf3a505c67b5de43b6a20d38a2a0cecbd54968582a25439ac00", "1": "7d52aeb7d02c48e8969b457e0bc39ba49a65336970ff6865c9d2ff5272646f9a", "2": "bf83aa8a24334c9e5bbbc45d7ea1395915b5923c2043d26e342963983e514f49", "3": "a12e5742922d4ce7e35829684f514809b68d72cf1cd93040d256e6de3f33bac4", "25": "0199cef884e527e3b7582a03bcd6e5ca620e572fd46d520a36fbdc8bd5e379eb"}

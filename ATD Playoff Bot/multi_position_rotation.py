@@ -81,6 +81,11 @@ def allocation(players,allowed,played,remaining,caps,excluded,bench_targets=None
         return forward
     quality=bench_quality(players)
     ranks=bench_order(players) if bench_targets else None
+    if pecking and pecking>=3:
+        # 3.3: every sub under ADP 300 is graded by rank among the non-deep
+        # bench; 300+ reserves rank after them and play only when needed.
+        eligible=[i for i in sorted(ranks,key=ranks.get) if not deep_reserve(players[i])]
+        ranks={i:r for r,i in enumerate(eligible)}
     overtime_allowance=5 if remaining+sum(played)//5>48 else 0
     for i in range(10):
         cap=0 if i in excluded else min(remaining,max(0,caps[i]-played[i]))
@@ -91,6 +96,16 @@ def allocation(players,allowed,played,remaining,caps,excluded,bench_targets=None
                 baseline=(35 if bench_targets else 34)+overtime_allowance
                 # 3.0: a starter's last capped minute outranks the 9th/10th man.
                 cost=-5000 if total<=baseline else ((-3600 if pecking else -100) if total<=baseline+1 else 100*(total-baseline-1))
+            elif bench_targets and pecking and pecking>=3:
+                if deep_reserve(players[i]):
+                    # 3.3: a 300+ ADP backup still plays his own position before
+                    # anyone is moved out of position (adjacent cover costs 15000).
+                    cost=8000+10*total
+                else:
+                    # Every eligible sub's first 8 minutes (or his whole target)
+                    # come before a higher-ranked sub's later minutes.
+                    rank=ranks[i];target=bench_targets[rank];floor=min(target,8)
+                    cost=-4500-10*(5-rank) if total<=floor else -4000-10*(5-rank) if total<=target else 150*(total-target)+20*rank
             elif bench_targets and pecking:
                 # 3.1 pecking order: a position's backup minutes go to the
                 # highest-ranked eligible sub (up to his cap) before anyone
@@ -204,7 +219,7 @@ def rotation(rng,players,planned,opponent_pressure,ot,minute_cap=37,hard_cap=Fal
         if plan is None:
             # The normal limit is 14 per reserve, including multi-position time.
             overtime_allowance=0 if hard_cap else 5 if ot else 0
-            bench_cap=max(bench_targets)+(4 if pecking else 8) if bench_targets else 14
+            bench_cap=max(bench_targets)+(4 if pecking in (1,2) else 8) if bench_targets else 14
             caps=(starter_caps if hard_cap else [minute_cap+overtime_allowance]*5)+[bench_cap]*5
             plan=allocation(players,allowed,played,remaining,caps,excluded,bench_targets,pecking)
             extra=0
@@ -247,5 +262,5 @@ def rotation(rng,players,planned,opponent_pressure,ot,minute_cap=37,hard_cap=Fal
         for i in range(5,10):
             for pos,position in enumerate(POSITIONS):
                 if counts[i][pos] and position not in allowed[i]:
-                    exceptions.append({'reason':'adjacent-position cover instead of a 300+ ADP reserve','player':players[i]['name'],'position':position,'minutes':counts[i][pos]})
+                    exceptions.append({'reason':'adjacent-position cover: no eligible player left' if pecking>=3 else 'adjacent-position cover instead of a 300+ ADP reserve','player':players[i]['name'],'position':position,'minutes':counts[i][pos]})
     return played,fouls,schedule,[{p:counts[i][pos] for pos,p in enumerate(POSITIONS) if counts[i][pos]} for i in range(10)],exceptions
