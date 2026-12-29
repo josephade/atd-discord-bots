@@ -448,6 +448,13 @@ class RenderingTests(unittest.TestCase):
             self.assertEqual(data[0][0][key],sum(g['boxes'][0][0][key] for g in games)/3)
         with self.assertRaises(ValueError):render.stats_card(s,[])
 
+    def test_series_averages_split_offensive_and_defensive_rebounds(self):
+        s=series();games=[engine.simulate(s,i+1,str(i)) for i in range(3)]
+        for row in render.averages(s,games)[0]:
+            self.assertAlmostEqual(row['reb'],row['oreb']+row['dreb'])
+        self.assertIn(('OR',785),render.COLS)
+        self.assertIn(('DR',845),render.COLS)
+
     def test_series_shooting_percentages_use_total_attempts_and_zero_attempts_are_unavailable(self):
         s=series();games=[engine.simulate(s,i+1,str(i)) for i in range(2)]
         games[0]['boxes'][0][0].update(fgm=1,fga=2,tpm=1,tpa=1)

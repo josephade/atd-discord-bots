@@ -38,7 +38,7 @@ class UsageFoulTests(unittest.TestCase):
                 for side,box in enumerate(g['boxes']):
                     self.assertEqual(sum(r['pts'] for r in box),g['scores'][side])
                     self.assertEqual(sum(r['min'] for r in box),265 if g['ot'] else 240)
-                    self.assertLessEqual(max(r['min'] for r in box),37)
+                    self.assertLessEqual(max(r['min'] for r in box),(40 if g['ot'] else 36) if version==engine.VERSION else 37)
                     for r in box:
                         if r['name'] in totals:
                             for k in totals[r['name']]:totals[r['name']][k].append(r[k])

@@ -1,0 +1,193 @@
+"""Position-constrained minute allocation, using verified eligibility and ADP.
+
+Minutes are assigned to positions first, then scheduled without double-booking.
+Only future minutes are replanned when someone fouls out. Old engines are frozen.
+"""
+import json
+import math
+from collections import deque
+from functools import lru_cache
+from pathlib import Path
+
+import historical
+from matchups import clamp,per36,rim_share
+
+POSITIONS=('PG','SG','SF','PF','C')
+
+
+@lru_cache(maxsize=1)
+def catalog():
+    return json.loads(Path(__file__).with_name('position_snapshot.json').read_text(encoding='utf-8'))['players']
+
+
+def eligibility(player,index):
+    # The GM's assigned sheet slot is authoritative as well as the verified
+    # secondary positions. Unknown players are confined to their assigned slot.
+    known=player.get('eligible_positions',catalog().get(historical.normalized(player['name']),[]))
+    return sorted(set(known)|{POSITIONS[index%5]},key=POSITIONS.index)
+
+
+def attach(players):
+    for i,player in enumerate(players):
+        # Refresh the catalog on a fresh sheet read; save the exact eligibility
+        # on the roster snapshot so later catalog changes cannot alter a replay.
+        known=catalog().get(historical.normalized(player['name']),[])
+        player['eligible_positions']=sorted(set(known)|{POSITIONS[i%5]},key=POSITIONS.index)
+    return players
+
+
+def bench_quality(players):
+    ranks=[]
+    for p in players[5:]:
+        value=p['profile'].get('adp')
+        ranks.append(float(value) if isinstance(value,(int,float)) and math.isfinite(value) and value>0 else None)
+    known=[r for r in ranks if r is not None]
+    if not known or max(known)==min(known):return [.5]*5
+    lo,hi=min(known),max(known)
+    return [(hi-r)/(hi-lo) if r is not None else .5 for r in ranks]
+
+
+def allocation(players,allowed,played,remaining,caps,excluded):
+    """Small min-cost flow: player capacities -> five position minute budgets."""
+    graph=[[] for _ in range(17)];source=15;sink=16;edges={}
+    def edge(a,b,capacity,cost):
+        forward=[b,len(graph[b]),capacity,cost]
+        backward=[a,len(graph[a]),0,-cost]
+        graph[a].append(forward);graph[b].append(backward)
+        return forward
+    quality=bench_quality(players)
+    overtime_allowance=5 if remaining+sum(played)//5>48 else 0
+    for i in range(10):
+        cap=0 if i in excluded else min(remaining,max(0,caps[i]-played[i]))
+        for extra in range(1,cap+1):
+            total=played[i]+extra
+            if i<5:
+                # Overtime adds five playable minutes to each starter's target.
+                baseline=34+overtime_allowance
+                cost=-5000 if total<=baseline else (-100 if total<=baseline+1 else 100*(total-baseline-1))
+            else:
+                cost=-5000 if total<=13 else (int(100-400*quality[i-5]) if total<=14 else 1000+100*total)
+            edge(source,i,1,cost)
+        for position in allowed[i]:
+            pos=POSITIONS.index(position)
+            edges[i,pos]=edge(i,10+pos,remaining,0 if pos==i%5 else 1)
+    for pos in range(5):edge(10+pos,sink,remaining,0)
+    flow=0
+    while flow<5*remaining:
+        distance=[float('inf')]*17;distance[source]=0;previous=[None]*17
+        queue=deque([source]);queued={source}
+        while queue:
+            a=queue.popleft();queued.discard(a)
+            for j,e in enumerate(graph[a]):
+                b,_,capacity,cost=e
+                if capacity and distance[b]>distance[a]+cost:
+                    distance[b]=distance[a]+cost;previous[b]=(a,j)
+                    if b not in queued:queue.append(b);queued.add(b)
+        if previous[sink] is None:return None
+        b=sink;amount=5*remaining-flow
+        while b!=source:
+            a,j=previous[b];amount=min(amount,graph[a][j][2]);b=a
+        b=sink
+        while b!=source:
+            a,j=previous[b];e=graph[a][j];e[2]-=amount;graph[b][e[1]][2]+=amount;b=a
+        flow+=amount
+    return [[graph[e[0]][e[1]][2] if (e:=edges.get((i,pos))) else 0 for pos in range(5)] for i in range(10)]
+
+
+def choose(allocation,remaining,played,sit_until,minute,previous):
+    """A matching must include every player needing all remaining minutes."""
+    # Reserve the closing five minutes for the starters when the planned
+    # position counts permit it. Foul-out replans naturally remove this reserve.
+    if remaining>5 and all(allocation[i][i]>=5 for i in range(5)):
+        candidate=[row.copy() for row in allocation]
+        for i in range(5):candidate[i][i]-=5
+        if all(sum(row)<=remaining-5 for row in candidate):
+            allocation=candidate;remaining-=5
+    mandatory=sum(1<<i for i in range(10) if sum(allocation[i])==remaining)
+    @lru_cache(maxsize=None)
+    def match(pos,mask):
+        if pos==5:return (0,()) if mask&mandatory==mandatory else (-float('inf'),())
+        best=(-float('inf'),())
+        for i in range(10):
+            if mask>>i&1 or allocation[i][pos]<=0:continue
+            score,tail=match(pos+1,mask|1<<i)
+            priority=sum(allocation[i])/remaining+(.18 if i in previous else 0)+(.6 if i<5 and (minute<6 or remaining<=5) else 0)-(12 if sit_until[i]>minute else 0)
+            candidate=(score+priority,(i,)+tail)
+            if candidate[0]>best[0]:best=candidate
+        return best
+    score,active=match(0,0)
+    if not math.isfinite(score):raise ValueError('The remaining position minutes cannot form a five-player lineup.')
+    return list(active)
+
+
+def reconstruct(box,duration):
+    counts=[[row['position_minutes'].get(p,0) for p in POSITIONS] for row in box]
+    if any(sum(row)!=box[i]['min'] for i,row in enumerate(counts)) or any(sum(row[pos] for row in counts)!=duration for pos in range(5)):
+        raise ValueError('Saved position minutes do not cover the full game.')
+    result=[];played=[0]*10;previous=[]
+    for minute in range(duration):
+        active=choose(counts,duration-minute,played,[0]*10,minute,previous)
+        for pos,i in enumerate(active):counts[i][pos]-=1;played[i]+=1
+        result.append(active);previous=active
+    return result
+
+
+def is_star(player,star_adp):
+    value=player['profile'].get('adp')
+    return bool(star_adp) and isinstance(value,(int,float)) and math.isfinite(value) and 0<value<=star_adp
+
+
+def rotation(rng,players,planned,opponent_pressure,ot,minute_cap=37,hard_cap=False,ot_star_cap=None,star_adp=None):
+    """hard_cap (engine 2.8+): starters never pass their cap; the bench absorbs OT and foul-outs.
+    ot_star_cap (engine 2.9+): in OT, starters with ADP <= star_adp may play up to ot_star_cap."""
+    starter_caps=[ot_star_cap if ot and ot_star_cap and is_star(p,star_adp) else minute_cap for p in players[:5]]
+    duration=53 if ot else 48
+    played=[0]*10;fouls=[0]*10;sit_until=[0]*10
+    allowed=[eligibility(p,i) for i,p in enumerate(players)]
+    counts=[[0]*5 for _ in players];schedule=[];exceptions=[];plan=None;previous=[]
+    pressure=clamp(opponent_pressure/24,.65,1.65)
+    excluded=set()
+    for minute in range(duration):
+        remaining=duration-minute
+        if plan is None:
+            # The normal limit is 14 per reserve, including multi-position time.
+            overtime_allowance=0 if hard_cap else 5 if ot else 0
+            caps=(starter_caps if hard_cap else [minute_cap+overtime_allowance]*5)+[14]*5
+            plan=allocation(players,allowed,played,remaining,caps,excluded)
+            extra=0
+            while plan is None and extra<duration:
+                extra+=1
+                caps=(starter_caps if hard_cap else [min(duration,minute_cap+overtime_allowance+extra)]*5)+[14+extra]*5
+                plan=allocation(players,allowed,played,remaining,caps,excluded)
+            if plan is None and hard_cap:
+                # Fouled-out cover at the hard cap before any starter goes past it.
+                plan=allocation(players,allowed,played,remaining,caps,set())
+                if plan is not None:exceptions.append({'minute':minute,'reason':'no eligible unfouled position cover'})
+                over=0
+                while plan is None and over<duration:
+                    over+=1;caps=[min(duration,c+over) for c in starter_caps]+[duration]*5
+                    plan=allocation(players,allowed,played,remaining,caps,set())
+                if over:exceptions.append({'minute':minute,'reason':'starter cap breached: no legal lineup otherwise','starter_cap':max(caps[:5])})
+            if plan is None:
+                # Preserve five legal positions when all eligible substitutes
+                # at a position have fouled out: record the emergency explicitly.
+                plan=allocation(players,allowed,played,remaining,caps,set())
+                exceptions.append({'minute':minute,'reason':'no eligible unfouled position cover'})
+            if plan is None:raise ValueError('The roster cannot fill all five positions within the starter minute limit.')
+            if extra:exceptions.append({'minute':minute,'reason':'overtime or foul-out coverage','bench_cap':14+extra,'starter_cap':max(starter_caps) if hard_cap else min(duration,minute_cap+overtime_allowance+extra)})
+        active=choose(plan,remaining,played,sit_until,minute,previous)
+        changed=False
+        for pos,i in enumerate(active):
+            plan[i][pos]-=1;played[i]+=1;counts[i][pos]+=1
+            susceptibility=1.0 if pos>=3 else .55+rim_share(players[i])*.3
+            chance=per36(players[i],'pf',2.8)/36*(1+(pressure-1)*susceptibility)
+            if rng.random()<clamp(chance,0,.35):
+                fouls[i]=min(6,fouls[i]+1)
+                if fouls[i]==6 and i not in excluded:excluded.add(i);changed=True
+                if fouls[i]>=5 and minute<40:sit_until[i]=min(42,minute+7)
+                elif fouls[i]>=4 and minute<36:sit_until[i]=min(36,minute+6)
+                elif fouls[i]>=3 and minute<24:sit_until[i]=min(24,minute+5)
+                elif fouls[i]>=2 and minute<12:sit_until[i]=12
+        schedule.append(active);previous=active
+        if changed:plan=None
+    return played,fouls,schedule,[{p:counts[i][pos] for pos,p in enumerate(POSITIONS) if counts[i][pos]} for i in range(10)],exceptions

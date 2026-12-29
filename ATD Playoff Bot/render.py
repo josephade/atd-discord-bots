@@ -40,6 +40,15 @@ def fit(draw,value,width,size=30):
     return size
 
 
+def clip(draw,value,width,size):
+    """Trim with an ellipsis when even the smallest fitted size overflows."""
+    if draw.textlength(value,font=font(size,True))<=width:
+        return value
+    while len(value)>1 and draw.textlength(value+'…',font=font(size,True))>width:
+        value=value[:-1]
+    return value.rstrip()+'…'
+
+
 def png(image):
     out=BytesIO()
     image.save(out,format='PNG',optimize=True)
@@ -105,7 +114,8 @@ def game_card(series,game,logos=(None,None)):
     return png(image)
 
 
-COLS=[('MIN',660),('PTS',738),('REB',810),('AST',882),('STL',954),('BLK',1026),('TO',1098),('FG',1180),('3PT',1290),('FT',1400)]
+COLS=[('MIN',590),('PTS',660),('REB',725),('OR',785),('DR',845),('AST',905),('STL',965),('BLK',1025),('TO',1085),('FG',1180),('3PT',1290),('FT',1400)]
+BOX_KEYS=('min','pts','reb','oreb','dreb','ast','stl','blk','tov')
 
 
 def box_card(series,game,side):
@@ -123,20 +133,23 @@ def box_card(series,game,side):
         if i%2==0:
             d.rounded_rectangle((45,y-7,1455,y+52),radius=7,fill=PANEL)
         label=f'{p["name"]}'+(f'  {p["year"]}' if p['year'] else '')
-        text(d,(60,y),label,fit(d,label,555,25),TEXT,i<5)
-        vals=[p[k] for k in ('min','pts','reb','ast','stl','blk','tov')]+[f'{p[a]}-{p[b]}' for a,b in [('fgm','fga'),('tpm','tpa'),('ftm','fta')]]
+        text(d,(60,y),label,fit(d,label,470,25),TEXT,i<5)
+        vals=[p.get(k,0) for k in BOX_KEYS]+[f'{p[a]}-{p[b]}' for a,b in [('fgm','fga'),('tpm','tpa'),('ftm','fta')]]
         for (_,x),value in zip(COLS,vals):
-            d.text((x,y),str(value),font=font(23),fill=ACCENT if x==738 else TEXT,anchor='rt')
+            d.text((x,y),str(value),font=font(23),fill=ACCENT if x==660 else TEXT,anchor='rt')
     totals={k:sum(p[k] for p in rows) for k in rows[0] if isinstance(rows[0][k],int)}
     y=950
     text(d,(60,y),'TEAM TOTALS',25,ACCENT,True)
-    vals=[totals[k] for k in ('min','pts','reb','ast','stl','blk','tov')]+[f'{totals[a]}-{totals[b]}' for a,b in [('fgm','fga'),('tpm','tpa'),('ftm','fta')]]
+    vals=[totals.get(k,0) for k in BOX_KEYS]+[f'{totals[a]}-{totals[b]}' for a,b in [('fgm','fga'),('tpm','tpa'),('ftm','fta')]]
     for (_,x),value in zip(COLS,vals):
         d.text((x,y),str(value),font=font(23,True),fill=TEXT,anchor='rt')
     text(d,(55,1010),'First five rows: starters. All figures are simulated.',23,MUTED)
     footer(d,1100,f'SIMULATED BOX SCORE  |  {estimated_count(series)}/20 estimated baselines  |  Voting odds decide the winner')
     if any(p.get('modern_era_projection') for p in rows):
-        text(d,(55,1130),'Modern-era shooting projection | 37-minute player limit',18,MUTED)
+        note=('Modern-era projection | 13-14 min bench targets; foul-outs/OT can raise minutes'
+              if any(p.get('rotation_model')=='multi_position' for p in rows)
+              else 'Modern-era shooting projection | 37-minute player limit')
+        text(d,(55,1130),note,18,MUTED)
     return png(image)
 
 
@@ -146,8 +159,8 @@ def averages(series,games):
         rows=[]
         for p in (series['high'] if side==0 else series['low'])['roster']:
             appearances=[row for g in games for row in g['boxes'][side] if row['name'].strip().casefold()==p['name'].strip().casefold()]
-            values={k:sum(row[k] for row in appearances)/len(games)
-                    for k in ('pts','reb','ast','stl','blk','min','fgm','fga','tpm','tpa','tov','pf')}
+            values={k:sum(row.get(k,0) for row in appearances)/len(games)
+                    for k in ('pts','reb','oreb','dreb','ast','stl','blk','min','fgm','fga','tpm','tpa','tov','pf')}
             # Percentages use all series makes / attempts, not the average of
             # individual game percentages. No attempts is unavailable, not 0%.
             for key, made, attempted in [('fg_pct','fgm','fga'),('three_pct','tpm','tpa')]:
@@ -184,8 +197,8 @@ def stats_card(series,games):
         top=100+side*610
         team=series['high'] if side==0 else series['low']
         text(d,(55,top),team['name'],40,ACCENT,True)
-        columns=[('MIN',470),('PTS',535),('REB',600),('AST',665),('STL',730),('BLK',795),('TO',860),('PF',925),
-                 ('FGM/FGA',1080),('FG%',1190),('3PM/3PA',1340),('3P%',1450)]
+        columns=[('MIN',420),('PTS',482),('REB',544),('OR',606),('DR',668),('AST',730),('STL',792),('BLK',854),('TO',916),('PF',978),
+                 ('FGM/FGA',1110),('FG%',1205),('3PM/3PA',1350),('3P%',1450)]
         text(d,(60,top+62),'PLAYER / SEASON',18,MUTED,True)
         for label,x in columns:
             d.text((x,top+62),label,font=font(18,True),fill=MUTED,anchor='rt')
@@ -194,8 +207,9 @@ def stats_card(series,games):
             if i%2==0:
                 d.rectangle((45,y-3,1460,y+37),fill=PANEL)
             label=p['name']+('  '+p['year'] if p['year'] else '')
-            text(d,(60,y),label,fit(d,label,350,24),TEXT,i<5)
-            values=[f'{p[key]:.1f}' for key in ('min','pts','reb','ast','stl','blk','tov','pf')]
+            size=fit(d,label,300,24)
+            text(d,(60,y),clip(d,label,300,size),size,TEXT,i<5)
+            values=[f'{p[key]:.1f}' for key in ('min','pts','reb','oreb','dreb','ast','stl','blk','tov','pf')]
             values += [f'{p["fgm"]:.1f}/{p["fga"]:.1f}',
                        f'{p["fg_pct"]:.1f}%' if p['fg_pct'] is not None else '—',
                        f'{p["tpm"]:.1f}/{p["tpa"]:.1f}',
@@ -216,5 +230,7 @@ def stats_card(series,games):
         note=('Includes earlier simulations and modern-era projections' if any(
                   not any(row.get('modern_era_projection') for box in g['boxes'] for row in box) for g in games)
               else 'Modern-era shooting projection | 37-minute player limit')
+        if any(p.get('rotation_model')=='multi_position' for g in games for box in g['boxes'] for p in box):
+            note='Multi-position rotations | 13-14 min bench targets; foul-outs/OT can raise minutes'
         text(d,(55,footer_y+30),note,18,MUTED)
     return png(image)

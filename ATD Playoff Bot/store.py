@@ -38,6 +38,7 @@ class Store:
                 CREATE TABLE IF NOT EXISTS focus(guild INTEGER NOT NULL,channel INTEGER NOT NULL,series INTEGER NOT NULL,PRIMARY KEY(guild,channel));
                 CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,created TEXT NOT NULL,actor INTEGER NOT NULL,action TEXT NOT NULL,data TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS draft_sources(atd INTEGER PRIMARY KEY,data TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS gm_aliases(guild INTEGER NOT NULL,name TEXT NOT NULL,user_id INTEGER NOT NULL,PRIMARY KEY(guild,name));
             ''')
 
     @contextmanager
@@ -59,6 +60,23 @@ class Store:
 
     def log(self,c,actor,action,data):
         c.execute('INSERT INTO audit(created,actor,action,data) VALUES(?,?,?,?)',(now(),actor,action,json.dumps(data)))
+
+    def gm_aliases(self,guild):
+        from memberships import name_key
+        path=Path(__file__).with_name('gm_aliases.json')
+        result={name_key(k):int(v) for k,v in (json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}).items()}
+        with self.connection() as c:
+            result.update({r['name']:r['user_id'] for r in c.execute('SELECT name,user_id FROM gm_aliases WHERE guild=?',(guild,))})
+        return result
+
+    def link_gm(self,guild,name,uid,actor):
+        from memberships import name_key
+        key=name_key(name)
+        if not key or not re.fullmatch(r'\d{15,22}',str(uid)):
+            raise ValueError('Use !simgm @GM <exact name from the voting sheet>.')
+        with self.connection(True) as c:
+            c.execute('INSERT INTO gm_aliases VALUES(?,?,?) ON CONFLICT(guild,name) DO UPDATE SET user_id=excluded.user_id',(guild,key,uid))
+            self.log(c,actor,'gm_alias',dict(guild=guild,name=key,user_id=uid))
 
     def create(self,guild,name,actor,is_test=False):
         if not name.strip() or len(name)>80:
@@ -103,6 +121,9 @@ class Store:
             if expected_roster is not None and (not old or unpack(old)['roster']!=expected_roster):
                 raise ValueError('The roster changed while loading. Nothing was overwritten; run the command again.')
             data=dict(seed=seed,logo=logo,name=name.strip(),roster=roster if roster is not None else (unpack(old)['roster'] if old else []))
+            if old and unpack(old)['name']==name.strip():
+                for key in ('gm_ids','gm_names'):
+                    if key in unpack(old):data[key]=unpack(old)[key]
             for team in self.teams(season['id']):
                 if team['seed']!=seed and (team['name'].casefold()==name.casefold() or team['logo']==logo):
                     raise ValueError('Each seed needs a distinct team name and logo.')

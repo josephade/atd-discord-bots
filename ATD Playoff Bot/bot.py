@@ -339,6 +339,13 @@ async def post_game(ctx,s,g,saved=False):
 
 @bot.command()
 @commissioner()
+async def simgm(ctx,member: discord.Member,*,name: str):
+    store.link_gm(ctx.guild.id,name,member.id,ctx.author.id)
+    await ctx.send(f'Linked **{name}** for future playoff setups.',allowed_mentions=discord.AllowedMentions.none())
+
+
+@bot.command()
+@commissioner()
 async def simsetup(ctx,*,text: str):
     import controls
     message=await ctx.send('Preparing the playoff tournament...')
@@ -353,7 +360,7 @@ async def simsetup(ctx,*,text: str):
         estimated=sum(p['profile']['source']=='estimated positional baseline' for t in store.teams(season['id']) for p in t['roster'])
         note=(f"**{season['name']} is ready.** Imported 16 teams, 160 players and the bracket." if created else
               f"**{season['name']} controls.** Existing seeds, odds and games were preserved.")
-        note+=f'\n{estimated}/160 estimated player baselines. Choose a series, open **Series Settings**, then **Play Game**. Live lineups refresh before each new game.'
+        note+=f'\nGMs are imported from the voting standings, including co-GMs.\n{estimated}/160 estimated player baselines. Choose a series, open **Series Settings**, then **Play Game**. Live lineups refresh before each new game.'
         await message.edit(content=note,embed=view.embed(),view=view)
         if warnings:
             await ctx.send('Some player-season baselines were unavailable; estimates are labelled. See the attached setup report.',
@@ -535,6 +542,22 @@ async def simwinner(ctx,sid: int,seed: int):
 
 
 @bot.command()
+async def autosim(ctx,sid: int):
+    if not sim_commissioner(ctx):
+        raise commands.CheckFailure('Only a commissioner can use !autosim because it plays both teams’ home games. GMs can use !sim for their home games.')
+    sid=choose_play(ctx,sid)
+    if store.series(ctx.guild.id,sid)['complete']:
+        await ctx.send('This series is already complete. Saved results were kept.',embed=series_embed(store.series(ctx.guild.id,sid),store.games(ctx.guild.id,sid)))
+        return
+    async def on_game(series,game):
+        await post_game(ctx,series,game)
+    await ctx.send(f'Auto-simming the remaining games in **Series {sid}**. Existing winner settings apply.')
+    async with ctx.typing():
+        series=await workflow.autosim(store,ctx.guild.id,sid,ctx.author.id,credentials(),DATA_PATH.parent/'nba-baselines.sqlite3',on_game)
+    await ctx.send(f'**Series {sid} complete.**',embed=series_embed(series,store.games(ctx.guild.id,sid)))
+
+
+@bot.command()
 async def sim(ctx,*,text: str=''):
     if not ctx.guild:
         raise commands.CheckFailure('Use !sim in #atd-sims or its match thread.')
@@ -703,7 +726,7 @@ async def simhelp(ctx,mode: str=''):
     embed.add_field(name='GM commands',value='`!sim Game <1-7> [ID]` · registered GMs: own series only; add `watch` to see it first\n`!watch <game> [ID]` · watch a saved game\n`!sim` · your series\n`!playoffs` · bracket\n`!series [ID]` · matchup, odds and results\n`!simvote <ID> <0-7>` · latest ballot (DM supported)\n`!boxscore <game> [ID]` / `!boxscores` · saved game\n`!seriesstats [ID]` · simulated averages\n`!simroster <seed>` · roster\n`!simhelp` · this help',inline=False)
     if admin(ctx):
         embed.add_field(name='Admin setup (private channel)',value='`!simsetup ATD <number>` · automatic setup\n`!simcreate <ATD name>`\n`!simtest <ATD name>` · labelled test; archive at any time\n`!simteam <seed> <emoji> <name>`\n`!simsetroster <seed>` + 10 `Name | Season` lines\n`!simsheet <URL> | <tab>` · `!simimport <seed>`\n`!simloadstats <seed>` · exact-season NBA baselines\n`!simprofile <seed> <slot> <PPG> <RPG> <APG>`\n`!simbracket`\n`!simresetbracket CONFIRM` · only before any game',inline=False)
-        embed.add_field(name='Admin series controls',value='`!simodds <ID> <higher-seed %>`\n`!simclosevotes <ID>`\n`!simpenalty <ID> <seed> [10 or 0]`\n`!simfocus <ID>` · choose this channel/thread’s series\n`!sim Game <1-7> [ID]` · play next game\n`!simquarterfinals <8 winning seeds>`\n`!simwinner <ID> <winning seed or 0>`\n`!simadvance` · create next round\n`!simaudit <ID> <game>` · `!simexport`\n`!simarchive` · archive completed season\n`!simcancel ATD <number>` · stop early, keep saved games\nOnly `!sim` and `!simfocus` can run outside the private setup channel.',inline=False)
+        embed.add_field(name='Admin series controls',value='`!simodds <ID> <higher-seed %>`\n`!simclosevotes <ID>`\n`!simpenalty <ID> <seed> [10 or 0]`\n`!simfocus <ID>` · choose this channel/thread’s series\n`!sim Game <1-7> [ID]` · play next game\n`!simquarterfinals <8 winning seeds>`\n`!simwinner <ID> <winning seed or 0>`\n`!autosim <ID>` ? commissioners: finish remaining games\n`!simadvance` · create next round\n`!simaudit <ID> <game>` · `!simexport`\n`!simarchive` · archive completed season\n`!simcancel ATD <number>` · stop early, keep saved games\n`!sim`, `!simfocus` and `!autosim` can run in #atd-sims and its threads.',inline=False)
     await ctx.send(embed=embed)
 
 

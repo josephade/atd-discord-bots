@@ -122,7 +122,7 @@ class DefenseTests(unittest.TestCase):
             for side in (0,1):
                 self.assertEqual(sum(new['quarters'][side]),new['scores'][side])
                 self.assertEqual(sum(r['pts'] for r in new['boxes'][side]),new['scores'][side])
-                self.assertLessEqual(max(r['min'] for r in new['boxes'][side]),37)
+                self.assertLessEqual(max(r['min'] for r in new['boxes'][side]),40 if new['ot'] else 36)
 
 
 if __name__=='__main__':unittest.main()

@@ -15,9 +15,12 @@ import spacing
 import tendencies
 import physical
 import sheet_source
+import memberships
+import multi_position_rotation
 
 _setup_locks={}
 _game_locks={}
+_autosim_locks={}
 _setup_epochs={}
 _pending_setups={}
 ROOT=Path(__file__).resolve().parent
@@ -97,11 +100,11 @@ def standings(rows):
             raise ValueError('Final standings contain missing/invalid wins or losses. No setup was saved.') from None
         if not name or compact(name) in seen or not wins.is_finite() or not losses.is_finite() or min(wins,losses)<0:
             raise ValueError('Final standings contain duplicate or invalid teams. No setup was saved.')
-        seen.add(compact(name));result.append(dict(name=name,wins=wins))
+        seen.add(compact(name));result.append(dict(name=name,wins=wins,gm_names=cells[3]))
     if len(result)<16:
         raise ValueError('At least 16 completed seed records are required in the final standings table.')
     result.sort(key=lambda row:row['wins'],reverse=True)
-    return [dict(seed=i+1,name=row['name']) for i,row in enumerate(result[:16])]
+    return [dict(seed=i+1,name=row['name'],gm_names=row['gm_names']) for i,row in enumerate(result[:16])]
 
 
 def team_logo(name,emojis):
@@ -204,6 +207,7 @@ async def _setup(db,guild,actor,text,emojis,credentials,cache,progress,still_cur
         source=source_for(db,atd,url,tab)
         await progress('Reading the confirmed seeds, team logos and all 160 roster players...')
         teams,source=await asyncio.to_thread(read_setup,atd,source,emojis,credentials)
+        memberships.assign(teams,db.gm_aliases(guild))
         old={p['name'].casefold()+'|'+p['year']:p['profile'] for t in (db.teams(active['id']) if active else []) for p in t['roster']}
         warnings=[]
         for i,team in enumerate(teams,1):
@@ -220,6 +224,7 @@ async def _setup(db,guild,actor,text,emojis,credentials,cache,progress,still_cur
                 warnings.extend(message for message in messages if ': loaded ' not in message)
             await progress(f'Imported team {i}/16: {team["name"]}. Preparing player baselines...')
             adp_impact.attach(team['roster'])
+            multi_position_rotation.attach(team['roster'])
             modern.attach(team['roster'])
             spacing.attach(team['roster'])
             tendencies.attach(team['roster'])
@@ -239,6 +244,7 @@ def live_lineups(series,rows,cache):
                 p['profile']=copy.deepcopy(old['profile'])
         fresh=historical.cached(fresh,cache)
         adp_impact.attach(fresh)
+        multi_position_rotation.attach(fresh)
         modern.attach(fresh)
         spacing.attach(fresh)
         tendencies.attach(fresh)
@@ -263,6 +269,7 @@ async def play(db,guild,sid,number,actor,credentials,cache):
         if saved:
             return db.series(guild,sid),saved,False
         s=db.series(guild,sid)
+        memberships.require_matchup(db,guild,s)
         if s['complete'] or number!=sum(s['wins'])+1:
             raise ValueError('That game is not next, or the series has finished. Refresh the panel.')
         if s['base'] is None:
@@ -270,3 +277,20 @@ async def play(db,guild,sid,number,actor,credentials,cache):
         s,source,rosters=await read_lineups(db,guild,sid,credentials,cache)
         await asyncio.to_thread(db.refresh_lineups,guild,sid,rosters,sum(s['wins']),source,actor)
         return await asyncio.to_thread(db.game,guild,sid,number,actor)
+
+
+async def autosim(db,guild,sid,actor,credentials,cache,on_game):
+    """Finish the current series through the ordinary immutable game pipeline."""
+    async with _autosim_locks.setdefault((guild,sid),asyncio.Lock()):
+        series=db.series(guild,sid)
+        season=db.season(guild)
+        if season['id']!=series['season']:
+            raise ValueError('This series is not in the active tournament.')
+        while not series['complete']:
+            number=sum(series['wins'])+1
+            series,game,created=await play(db,guild,sid,number,actor,credentials,cache)
+            if created:
+                await on_game(series,game)
+            # Re-read so a concurrently accepted manual game is preserved.
+            series=db.series(guild,sid)
+        return series

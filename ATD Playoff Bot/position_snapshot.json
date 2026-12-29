@@ -1,0 +1,1766 @@
+{
+  "source": "ATD Team Sheet Bot/player_positions.py",
+  "as_of": "2026-12-17",
+  "players": {
+    "ajaymitchell": [
+      "PG",
+      "SG"
+    ],
+    "magicjohnson": [
+      "PG",
+      "SF",
+      "PF"
+    ],
+    "tonyparker": [
+      "PG"
+    ],
+    "timhardaway": [
+      "PG"
+    ],
+    "stephencurry": [
+      "PG",
+      "SG"
+    ],
+    "chrispaul": [
+      "PG"
+    ],
+    "stevenash": [
+      "PG"
+    ],
+    "oscarrobertson": [
+      "PG"
+    ],
+    "johnstockton": [
+      "PG"
+    ],
+    "isiahthomas": [
+      "PG"
+    ],
+    "isaiahthomas": [
+      "PG"
+    ],
+    "garypayton": [
+      "PG"
+    ],
+    "jasonkidd": [
+      "PG"
+    ],
+    "kyrieirving": [
+      "PG",
+      "SG"
+    ],
+    "russellwestbrook": [
+      "PG"
+    ],
+    "damianlillard": [
+      "PG"
+    ],
+    "alleniverson": [
+      "PG",
+      "SG"
+    ],
+    "chaunceybillups": [
+      "PG",
+      "SG"
+    ],
+    "waltfrazier": [
+      "PG",
+      "SG"
+    ],
+    "dennisjohnson": [
+      "PG",
+      "SG"
+    ],
+    "tinyarchibald": [
+      "PG"
+    ],
+    "bobcousy": [
+      "PG"
+    ],
+    "pennyhardaway": [
+      "PG",
+      "SG",
+      "SF"
+    ],
+    "rajonrondo": [
+      "PG"
+    ],
+    "deronwilliams": [
+      "PG"
+    ],
+    "tyresehaliburton": [
+      "PG"
+    ],
+    "jalenbrunson": [
+      "PG"
+    ],
+    "traeyoung": [
+      "PG"
+    ],
+    "lennywilkens": [
+      "PG"
+    ],
+    "davebing": [
+      "PG",
+      "SG"
+    ],
+    "petemaravich": [
+      "PG",
+      "SG"
+    ],
+    "guswilliams": [
+      "PG"
+    ],
+    "paulwestphal": [
+      "PG"
+    ],
+    "timhardawaysr": [
+      "PG"
+    ],
+    "markprice": [
+      "PG"
+    ],
+    "kevinjohnson": [
+      "PG"
+    ],
+    "terryporter": [
+      "PG",
+      "SG"
+    ],
+    "terrellbrandon": [
+      "PG"
+    ],
+    "darrellarmstrong": [
+      "PG"
+    ],
+    "brandonroy": [
+      "SG",
+      "PG"
+    ],
+    "gailgoodrich": [
+      "SG",
+      "PG"
+    ],
+    "normvanlier": [
+      "PG"
+    ],
+    "natemcmillan": [
+      "PG"
+    ],
+    "donbuse": [
+      "PG"
+    ],
+    "michealwilliams": [
+      "PG"
+    ],
+    "deaaronfox": [
+      "PG"
+    ],
+    "jamorant": [
+      "PG"
+    ],
+    "lonzoball": [
+      "PG",
+      "SG"
+    ],
+    "lameloball": [
+      "PG"
+    ],
+    "derrickrose": [
+      "PG"
+    ],
+    "johnwall": [
+      "PG"
+    ],
+    "barondavis": [
+      "PG"
+    ],
+    "gilbertarenas": [
+      "PG",
+      "SG"
+    ],
+    "kylelowry": [
+      "PG"
+    ],
+    "mikeconley": [
+      "PG"
+    ],
+    "kembawalker": [
+      "PG"
+    ],
+    "fredvanvleet": [
+      "PG"
+    ],
+    "sleepyfloyd": [
+      "PG"
+    ],
+    "kennyanderson": [
+      "PG"
+    ],
+    "samcassell": [
+      "PG"
+    ],
+    "rodstrickland": [
+      "PG"
+    ],
+    "stevefrancis": [
+      "PG"
+    ],
+    "stephonmarbury": [
+      "PG"
+    ],
+    "mowilliams": [
+      "PG"
+    ],
+    "rickyrubio": [
+      "PG"
+    ],
+    "dariusgarland": [
+      "PG"
+    ],
+    "jamalmurray": [
+      "PG",
+      "SG"
+    ],
+    "gorandragic": [
+      "PG",
+      "SG"
+    ],
+    "lafayettelever": [
+      "PG",
+      "SG"
+    ],
+    "mauricecheeks": [
+      "PG"
+    ],
+    "tylawson": [
+      "PG"
+    ],
+    "luciusallen": [
+      "PG"
+    ],
+    "docrivers": [
+      "PG"
+    ],
+    "mookieblaylock": [
+      "PG"
+    ],
+    "mikebibby": [
+      "PG"
+    ],
+    "jerrysloan": [
+      "SG",
+      "PG"
+    ],
+    "briantaylor": [
+      "PG",
+      "SG"
+    ],
+    "calvinmurphy": [
+      "PG"
+    ],
+    "louiedampier": [
+      "PG",
+      "SG"
+    ],
+    "jojowhite": [
+      "SG"
+    ],
+    "quinnbuckner": [
+      "PG"
+    ],
+    "andremiller": [
+      "PG"
+    ],
+    "samlacey": [
+      "C"
+    ],
+    "johnnymoore": [
+      "PG"
+    ],
+    "rickypierce": [
+      "SG"
+    ],
+    "anthonyparker": [
+      "SG"
+    ],
+    "jasonwilliams": [
+      "PG"
+    ],
+    "michaeljordan": [
+      "SG",
+      "PG"
+    ],
+    "kobebryant": [
+      "SG"
+    ],
+    "jerrywest": [
+      "SG",
+      "PG"
+    ],
+    "dwyanewade": [
+      "SG",
+      "PG"
+    ],
+    "shaigilgeousalexander": [
+      "SG",
+      "PG"
+    ],
+    "jamesharden": [
+      "PG",
+      "SG"
+    ],
+    "tracymcgrady": [
+      "SG",
+      "SF",
+      "PG"
+    ],
+    "richardhamilton": [
+      "SG",
+      "SF"
+    ],
+    "riphamilton": [
+      "SG",
+      "SF"
+    ],
+    "dannygreen": [
+      "SG",
+      "SF"
+    ],
+    "clydedrexler": [
+      "SG",
+      "SF"
+    ],
+    "reggiemiller": [
+      "SG"
+    ],
+    "rayallen": [
+      "SG"
+    ],
+    "manuginobili": [
+      "SG",
+      "PG"
+    ],
+    "klaythompson": [
+      "SG",
+      "SF"
+    ],
+    "anthonyedwards": [
+      "SG",
+      "PG"
+    ],
+    "devinbooker": [
+      "SG",
+      "PG"
+    ],
+    "zachlavine": [
+      "SG",
+      "SF"
+    ],
+    "lukadoncic": [
+      "PG",
+      "SG",
+      "SF"
+    ],
+    "cadecunningham": [
+      "PG",
+      "SG"
+    ],
+    "jrueholiday": [
+      "PG",
+      "SG"
+    ],
+    "donovanmitchell": [
+      "SG",
+      "PG"
+    ],
+    "bradleybeal": [
+      "SG"
+    ],
+    "tyresemaxey": [
+      "PG",
+      "SG"
+    ],
+    "jalensuggs": [
+      "PG",
+      "SG"
+    ],
+    "derrickwhite": [
+      "PG",
+      "SG"
+    ],
+    "cjmccollum": [
+      "SG"
+    ],
+    "jalenwilliams": [
+      "SF",
+      "PF",
+      "SG"
+    ],
+    "alexcaruso": [
+      "SG",
+      "PG"
+    ],
+    "austinreaves": [
+      "SG",
+      "PG"
+    ],
+    "jaylenbrown": [
+      "SG",
+      "SF"
+    ],
+    "malcolmbrogdon": [
+      "SG",
+      "PG"
+    ],
+    "mitchrichmond": [
+      "SG",
+      "SF"
+    ],
+    "joedumars": [
+      "SG",
+      "PG"
+    ],
+    "sidneymoncrief": [
+      "SG",
+      "PG"
+    ],
+    "georgegervin": [
+      "SG",
+      "SF"
+    ],
+    "rickbarry": [
+      "SF",
+      "SG"
+    ],
+    "johnhavlicek": [
+      "SF",
+      "SG"
+    ],
+    "chrismullin": [
+      "SG",
+      "SF"
+    ],
+    "danmajerle": [
+      "SG",
+      "SF"
+    ],
+    "jeffhornacek": [
+      "SG",
+      "PG"
+    ],
+    "michaelcooper": [
+      "SG",
+      "SF"
+    ],
+    "ronharper": [
+      "SG",
+      "PG"
+    ],
+    "stevesmith": [
+      "SG",
+      "SF"
+    ],
+    "herseyhawkins": [
+      "SG"
+    ],
+    "daleellis": [
+      "SG",
+      "SF"
+    ],
+    "samjones": [
+      "SG",
+      "PG"
+    ],
+    "louhudson": [
+      "SG",
+      "SF"
+    ],
+    "vincecarter": [
+      "SG",
+      "SF"
+    ],
+    "pejastojakovic": [
+      "PF",
+      "SF"
+    ],
+    "jasonrichardson": [
+      "SG",
+      "SF"
+    ],
+    "michaelfinley": [
+      "SG",
+      "SF"
+    ],
+    "eddiejones": [
+      "SG",
+      "SF"
+    ],
+    "reggielewis": [
+      "SG",
+      "SF"
+    ],
+    "philchenier": [
+      "SG"
+    ],
+    "victoroladipo": [
+      "SG",
+      "PG"
+    ],
+    "walterdavis": [
+      "SG",
+      "SF"
+    ],
+    "brentbarry": [
+      "SG",
+      "SF"
+    ],
+    "dennisrodman": [
+      "PF",
+      "SF"
+    ],
+    "halgreer": [
+      "SG",
+      "PG"
+    ],
+    "dickvanarsdale": [
+      "SG",
+      "SF"
+    ],
+    "paularizin": [
+      "SG",
+      "SF"
+    ],
+    "richieguerin": [
+      "SG",
+      "PG"
+    ],
+    "billsharman": [
+      "SG",
+      "PG"
+    ],
+    "jacktwyman": [
+      "SG",
+      "SF"
+    ],
+    "worldbfree": [
+      "SG",
+      "PG"
+    ],
+    "kylekorver": [
+      "SG",
+      "SF"
+    ],
+    "derekharper": [
+      "PG",
+      "SG"
+    ],
+    "latrellsprewell": [
+      "SG",
+      "SF"
+    ],
+    "marquesjohnson": [
+      "SF",
+      "SG"
+    ],
+    "byronscott": [
+      "SG",
+      "PG"
+    ],
+    "dannyainge": [
+      "SG",
+      "PG"
+    ],
+    "rolandoblackman": [
+      "SG"
+    ],
+    "jimpaxson": [
+      "SG",
+      "PG"
+    ],
+    "archieclark": [
+      "SG",
+      "PG"
+    ],
+    "otisbirdsong": [
+      "SG"
+    ],
+    "kevinmartin": [
+      "SG"
+    ],
+    "allanhouston": [
+      "SG"
+    ],
+    "rajabell": [
+      "SG"
+    ],
+    "kerrykittles": [
+      "SG"
+    ],
+    "bobbyphills": [
+      "SG",
+      "PG"
+    ],
+    "jjredick": [
+      "SG"
+    ],
+    "dougcollins": [
+      "SG",
+      "PG"
+    ],
+    "brianwinters": [
+      "SG",
+      "PG"
+    ],
+    "bryonrussell": [
+      "SF",
+      "SG"
+    ],
+    "arronafflalo": [
+      "SG"
+    ],
+    "kendallgill": [
+      "SG",
+      "PG"
+    ],
+    "glenrice": [
+      "SF",
+      "SG"
+    ],
+    "desmondbane": [
+      "SG",
+      "SF"
+    ],
+    "davidthompson": [
+      "SG",
+      "SF"
+    ],
+    "boblove": [
+      "PF",
+      "SF"
+    ],
+    "kentaviouscaldwellpope": [
+      "SG",
+      "SF"
+    ],
+    "alvinrobertson": [
+      "SG",
+      "PG"
+    ],
+    "carlbraun": [
+      "SG",
+      "PG"
+    ],
+    "jonmcglocklin": [
+      "SG"
+    ],
+    "philsmith": [
+      "SG"
+    ],
+    "fredbrown": [
+      "SG",
+      "PG"
+    ],
+    "johnstarks": [
+      "SG",
+      "PG"
+    ],
+    "jrsmith": [
+      "SG",
+      "PG"
+    ],
+    "tonyallen": [
+      "SG",
+      "SF"
+    ],
+    "thabosefolosha": [
+      "SG",
+      "SF"
+    ],
+    "bengordon": [
+      "SG",
+      "PG"
+    ],
+    "gusjohnson": [
+      "PF",
+      "SF"
+    ],
+    "garyharris": [
+      "SG"
+    ],
+    "wesleymatthews": [
+      "SG",
+      "SF"
+    ],
+    "michaelredd": [
+      "SG"
+    ],
+    "jasonterry": [
+      "SG",
+      "PG"
+    ],
+    "bobbysimmons": [
+      "SF",
+      "SG"
+    ],
+    "wesleyperson": [
+      "SG",
+      "SF"
+    ],
+    "kirkhinrich": [
+      "PG",
+      "SG"
+    ],
+    "georgehill": [
+      "PG",
+      "SG"
+    ],
+    "ludort": [
+      "SG",
+      "SF"
+    ],
+    "duncanrobinson": [
+      "SG",
+      "SF"
+    ],
+    "normanpowell": [
+      "SG",
+      "SF"
+    ],
+    "nickanderson": [
+      "SG",
+      "SF"
+    ],
+    "andrewtoney": [
+      "SG",
+      "PG"
+    ],
+    "drazenpetrovic": [
+      "SG",
+      "SF"
+    ],
+    "herbjones": [
+      "SG",
+      "SF"
+    ],
+    "michealrayrichardson": [
+      "PG",
+      "SG"
+    ],
+    "earlmonroe": [
+      "SG",
+      "PG"
+    ],
+    "billyknight": [
+      "SF",
+      "SG"
+    ],
+    "scottwedman": [
+      "SF",
+      "SG"
+    ],
+    "dougchristie": [
+      "SG",
+      "SF"
+    ],
+    "jamalmashburn": [
+      "SF",
+      "SG"
+    ],
+    "eddiejohnson": [
+      "SG",
+      "PG"
+    ],
+    "paulpierce": [
+      "SF",
+      "SG"
+    ],
+    "randysmith": [
+      "SG",
+      "SF"
+    ],
+    "lebronjames": [
+      "PF",
+      "SF",
+      "PG"
+    ],
+    "kevindurant": [
+      "SF",
+      "PF"
+    ],
+    "mettaworldpeace": [
+      "SF",
+      "PF"
+    ],
+    "kawhileonard": [
+      "SF",
+      "SG"
+    ],
+    "larrybird": [
+      "PF",
+      "SF"
+    ],
+    "juliuserving": [
+      "SF",
+      "PF"
+    ],
+    "paulgeorge": [
+      "SF",
+      "SG"
+    ],
+    "jaysontatum": [
+      "PF",
+      "SF"
+    ],
+    "scottiepippen": [
+      "SF",
+      "PF"
+    ],
+    "dominiquewilkins": [
+      "SF"
+    ],
+    "granthill": [
+      "SF"
+    ],
+    "carmeloanthony": [
+      "SF",
+      "PF"
+    ],
+    "jimmybutler": [
+      "SF",
+      "SG"
+    ],
+    "mikalbridges": [
+      "SF",
+      "SG"
+    ],
+    "oganunoby": [
+      "SF",
+      "SG"
+    ],
+    "andrewwiggins": [
+      "SF",
+      "SG"
+    ],
+    "pascalsiakam": [
+      "PF"
+    ],
+    "khrismiddleton": [
+      "SF",
+      "SG"
+    ],
+    "andreiguodala": [
+      "SF",
+      "SG"
+    ],
+    "luoldeng": [
+      "SF",
+      "PF"
+    ],
+    "nicolasbatum": [
+      "SF",
+      "PF"
+    ],
+    "tayshaunprince": [
+      "SF"
+    ],
+    "jamesworthy": [
+      "SF",
+      "PF"
+    ],
+    "alexenglish": [
+      "SF"
+    ],
+    "elginbaylor": [
+      "SF",
+      "PF"
+    ],
+    "conniehawkins": [
+      "SF",
+      "PF"
+    ],
+    "bobdandridge": [
+      "SF",
+      "PF"
+    ],
+    "roberthorry": [
+      "PF",
+      "SF"
+    ],
+    "horacegrant": [
+      "PF"
+    ],
+    "shawnmarion": [
+      "PF"
+    ],
+    "shanebattier": [
+      "SF",
+      "PF"
+    ],
+    "dannygranger": [
+      "SF",
+      "PF"
+    ],
+    "rashardlewis": [
+      "SF",
+      "PF"
+    ],
+    "hedoturkoglu": [
+      "PF",
+      "SF"
+    ],
+    "gordonhayward": [
+      "SF"
+    ],
+    "lamarodom": [
+      "PF",
+      "SF"
+    ],
+    "borisdiaw": [
+      "PF"
+    ],
+    "detlefschrempf": [
+      "SF",
+      "PF"
+    ],
+    "danilogallinari": [
+      "SF",
+      "PF"
+    ],
+    "chetwalker": [
+      "SF",
+      "SG"
+    ],
+    "kikivandeweghe": [
+      "SF",
+      "PF"
+    ],
+    "billycunningham": [
+      "PF",
+      "SF"
+    ],
+    "michaelporterjr": [
+      "SF",
+      "PF"
+    ],
+    "deniavdija": [
+      "SF",
+      "PF"
+    ],
+    "jalenjohnson": [
+      "SF",
+      "PF"
+    ],
+    "amenthompson": [
+      "SF",
+      "PF"
+    ],
+    "brandoningram": [
+      "SF"
+    ],
+    "rogerbrown": [
+      "SF",
+      "PF"
+    ],
+    "trevorariza": [
+      "SF"
+    ],
+    "ottoporterjr": [
+      "SF"
+    ],
+    "richardjefferson": [
+      "SF"
+    ],
+    "robertcovington": [
+      "SF",
+      "PF"
+    ],
+    "geraldwallace": [
+      "SF",
+      "PF"
+    ],
+    "cliffordrobinson": [
+      "PF",
+      "SF"
+    ],
+    "tonikukoc": [
+      "PF",
+      "SF"
+    ],
+    "jamaalwilkes": [
+      "SF",
+      "PF"
+    ],
+    "davidwest": [
+      "PF"
+    ],
+    "joeingles": [
+      "SF",
+      "PF"
+    ],
+    "jalenrose": [
+      "SF",
+      "SG"
+    ],
+    "rudytomjanovich": [
+      "SF",
+      "PF"
+    ],
+    "glennrobinson": [
+      "SF"
+    ],
+    "larrykenon": [
+      "SF",
+      "PF"
+    ],
+    "mickeyjohnson": [
+      "SF",
+      "PF"
+    ],
+    "marvinwilliams": [
+      "PF",
+      "SF"
+    ],
+    "joakimnoah": [
+      "C"
+    ],
+    "derrickcoleman": [
+      "PF",
+      "C"
+    ],
+    "anthonymason": [
+      "PF",
+      "SF"
+    ],
+    "shareefabdulrahim": [
+      "PF",
+      "SF"
+    ],
+    "antawnjamison": [
+      "PF"
+    ],
+    "tomchambers": [
+      "PF",
+      "SF"
+    ],
+    "andreikirilenko": [
+      "PF",
+      "SF"
+    ],
+    "bobbyjones": [
+      "PF",
+      "SF"
+    ],
+    "joshhoward": [
+      "SF"
+    ],
+    "gregballard": [
+      "SF",
+      "PF"
+    ],
+    "dorianfinneysmith": [
+      "SF",
+      "PF"
+    ],
+    "jaecrowder": [
+      "SF",
+      "PF"
+    ],
+    "scottiebarnes": [
+      "SF",
+      "PF"
+    ],
+    "aarongordon": [
+      "PF",
+      "SF"
+    ],
+    "treymurphy": [
+      "SF",
+      "SG"
+    ],
+    "joshsmith": [
+      "PF",
+      "SF"
+    ],
+    "jeromekersey": [
+      "SF",
+      "PF"
+    ],
+    "larryjohnson": [
+      "PF",
+      "SF"
+    ],
+    "bobmcadoo": [
+      "C",
+      "PF"
+    ],
+    "bernardking": [
+      "SF",
+      "PF"
+    ],
+    "jadenmcdaniels": [
+      "SF",
+      "PF"
+    ],
+    "demarderozan": [
+      "SF"
+    ],
+    "mylesturner": [
+      "C",
+      "PF"
+    ],
+    "calvinnatt": [
+      "SF",
+      "SG"
+    ],
+    "rodneymccray": [
+      "SF",
+      "PF"
+    ],
+    "chuckperson": [
+      "SF",
+      "PF"
+    ],
+    "caronbutler": [
+      "SF",
+      "SG"
+    ],
+    "jamesposey": [
+      "SF",
+      "SG"
+    ],
+    "mikemiller": [
+      "SF",
+      "SG"
+    ],
+    "wallyszczerbiak": [
+      "SF",
+      "SG"
+    ],
+    "jamessilas": [
+      "PG",
+      "SG"
+    ],
+    "danroundfield": [
+      "PF",
+      "C"
+    ],
+    "markaguirre": [
+      "SF",
+      "PF"
+    ],
+    "xaviermcdaniel": [
+      "SF",
+      "PF"
+    ],
+    "derrickmckey": [
+      "SF",
+      "PF"
+    ],
+    "seanelliott": [
+      "SF",
+      "SG"
+    ],
+    "davedebusschere": [
+      "PF",
+      "SF"
+    ],
+    "williewise": [
+      "SF",
+      "SG"
+    ],
+    "joejohnson": [
+      "SG",
+      "SF"
+    ],
+    "laurimarkkanen": [
+      "PF",
+      "SF"
+    ],
+    "franzwagner": [
+      "SF",
+      "PF"
+    ],
+    "kevinmchale": [
+      "PF",
+      "C"
+    ],
+    "timduncan": [
+      "PF",
+      "C"
+    ],
+    "karlmalone": [
+      "PF",
+      "C"
+    ],
+    "dirknowitzki": [
+      "PF",
+      "C"
+    ],
+    "giannisantetokounmpo": [
+      "PF",
+      "C"
+    ],
+    "charlesbarkley": [
+      "PF",
+      "SF"
+    ],
+    "kevingarnett": [
+      "PF",
+      "C"
+    ],
+    "anthonydavis": [
+      "PF",
+      "C"
+    ],
+    "draymondgreen": [
+      "PF",
+      "C"
+    ],
+    "rasheedwallace": [
+      "PF",
+      "C"
+    ],
+    "paulmillsap": [
+      "PF"
+    ],
+    "zionwilliamson": [
+      "PF"
+    ],
+    "juliusrandle": [
+      "PF"
+    ],
+    "lamarcusaldridge": [
+      "PF",
+      "C"
+    ],
+    "chriswebber": [
+      "PF",
+      "C"
+    ],
+    "kevinlove": [
+      "PF",
+      "C"
+    ],
+    "blakegriffin": [
+      "PF",
+      "C"
+    ],
+    "amarestoudemire": [
+      "PF",
+      "C"
+    ],
+    "shawnkemp": [
+      "PF",
+      "C"
+    ],
+    "charlesoakley": [
+      "PF"
+    ],
+    "buckwilliams": [
+      "PF",
+      "C"
+    ],
+    "terrycummings": [
+      "PF",
+      "SF"
+    ],
+    "bobpettit": [
+      "PF",
+      "C"
+    ],
+    "samperkins": [
+      "PF",
+      "C"
+    ],
+    "pjbrown": [
+      "PF",
+      "C"
+    ],
+    "antoniomcdyess": [
+      "PF",
+      "C"
+    ],
+    "eltonbrand": [
+      "PF",
+      "C"
+    ],
+    "evanmobley": [
+      "PF",
+      "C"
+    ],
+    "jarenjacksonjr": [
+      "PF"
+    ],
+    "kristapsporzingis": [
+      "C",
+      "PF"
+    ],
+    "sergeibaka": [
+      "PF",
+      "C"
+    ],
+    "bensimmons": [
+      "PF",
+      "PG"
+    ],
+    "channingfrye": [
+      "PF",
+      "C"
+    ],
+    "kenyonmartin": [
+      "PF",
+      "C"
+    ],
+    "jayvincent": [
+      "PF"
+    ],
+    "booutlaw": [
+      "PF",
+      "C"
+    ],
+    "vinbaker": [
+      "PF",
+      "C"
+    ],
+    "elvinhayes": [
+      "PF",
+      "C"
+    ],
+    "mauricelucas": [
+      "PF",
+      "C"
+    ],
+    "spencerhaywood": [
+      "PF",
+      "C"
+    ],
+    "paulsilas": [
+      "PF",
+      "C"
+    ],
+    "tomheinsohn": [
+      "PF",
+      "SF"
+    ],
+    "jacksikma": [
+      "C",
+      "PF"
+    ],
+    "billbridges": [
+      "PF",
+      "C"
+    ],
+    "meldaniels": [
+      "C"
+    ],
+    "zachrandolph": [
+      "PF",
+      "C"
+    ],
+    "nene": [
+      "C",
+      "PF"
+    ],
+    "bradmiller": [
+      "C",
+      "PF"
+    ],
+    "paugasol": [
+      "C",
+      "PF"
+    ],
+    "jermaineoneal": [
+      "C",
+      "PF"
+    ],
+    "georgemcginnis": [
+      "PF",
+      "SF"
+    ],
+    "alperensengun": [
+      "C"
+    ],
+    "shaquilleoneal": [
+      "C"
+    ],
+    "kareemabduljabbar": [
+      "C"
+    ],
+    "hakeemolajuwon": [
+      "C"
+    ],
+    "wiltchamberlain": [
+      "C"
+    ],
+    "billrussell": [
+      "C"
+    ],
+    "joelembiid": [
+      "C"
+    ],
+    "nikolajokic": [
+      "C"
+    ],
+    "davidrobinson": [
+      "C"
+    ],
+    "patrickewing": [
+      "C"
+    ],
+    "billwalton": [
+      "C"
+    ],
+    "mosesmalone": [
+      "C"
+    ],
+    "dwighthoward": [
+      "C"
+    ],
+    "alonzomourning": [
+      "C"
+    ],
+    "willisreed": [
+      "C"
+    ],
+    "dikembemutombo": [
+      "C"
+    ],
+    "marcgasol": [
+      "C"
+    ],
+    "rudygobert": [
+      "C"
+    ],
+    "victorwembanyama": [
+      "C",
+      "PF"
+    ],
+    "chetholmgren": [
+      "C",
+      "PF"
+    ],
+    "yaoming": [
+      "C"
+    ],
+    "boblanier": [
+      "C"
+    ],
+    "artisgilmore": [
+      "C"
+    ],
+    "davecowens": [
+      "C",
+      "PF"
+    ],
+    "natethurmond": [
+      "C"
+    ],
+    "waltbellamy": [
+      "C"
+    ],
+    "braddaugherty": [
+      "C"
+    ],
+    "robertparish": [
+      "C"
+    ],
+    "markeaton": [
+      "C"
+    ],
+    "tysonchandler": [
+      "C"
+    ],
+    "deandrejordan": [
+      "C"
+    ],
+    "jarrettallen": [
+      "C"
+    ],
+    "ivicazubac": [
+      "C"
+    ],
+    "clintcapela": [
+      "C"
+    ],
+    "nicolasclaxton": [
+      "C"
+    ],
+    "isaiahhartenstein": [
+      "C"
+    ],
+    "bamadebayo": [
+      "C",
+      "PF"
+    ],
+    "alhorford": [
+      "C",
+      "PF"
+    ],
+    "karlanthonytowns": [
+      "C",
+      "PF"
+    ],
+    "brooklopez": [
+      "C"
+    ],
+    "vladedivac": [
+      "C"
+    ],
+    "andrewbogut": [
+      "C"
+    ],
+    "arvydassabonis": [
+      "C"
+    ],
+    "demarcuscousins": [
+      "C",
+      "PF"
+    ],
+    "nikolavucevic": [
+      "C"
+    ],
+    "domantassabonis": [
+      "C",
+      "PF"
+    ],
+    "deandreayton": [
+      "C"
+    ],
+    "riksmits": [
+      "C"
+    ],
+    "zydrunasilgauskas": [
+      "C"
+    ],
+    "raeflafrentz": [
+      "C",
+      "PF"
+    ],
+    "ralphsampson": [
+      "C",
+      "PF"
+    ],
+    "andrewbynum": [
+      "C"
+    ],
+    "mychalthompson": [
+      "C",
+      "PF"
+    ],
+    "billlaimbeer": [
+      "C",
+      "PF"
+    ],
+    "marcuscamby": [
+      "C",
+      "PF"
+    ],
+    "theoratliff": [
+      "C"
+    ],
+    "darryldawkins": [
+      "C"
+    ],
+    "cliffray": [
+      "C"
+    ],
+    "zelmobeaty": [
+      "C"
+    ],
+    "tomboerwinkle": [
+      "C"
+    ],
+    "jerrylucas": [
+      "C",
+      "PF"
+    ],
+    "mehmetokur": [
+      "C",
+      "PF"
+    ],
+    "chrisbosh": [
+      "PF",
+      "C"
+    ],
+    "alvanadams": [
+      "C",
+      "PF"
+    ],
+    "robertwilliams": [
+      "C"
+    ],
+    "benwallace": [
+      "C",
+      "PF"
+    ],
+    "larrynancesr": [
+      "PF",
+      "C"
+    ],
+    "tomgola": [
+      "SG",
+      "PG"
+    ],
+    "wesunseld": [
+      "C",
+      "PF"
+    ],
+    "billcartwright": [
+      "C"
+    ],
+    "mauricestokes": [
+      "PF",
+      "C"
+    ],
+    "cedricmaxwell": [
+      "SF",
+      "PF"
+    ],
+    "marcussmart": [
+      "PG",
+      "SG"
+    ],
+    "anferneesimons": [
+      "SG",
+      "PG"
+    ],
+    "jusufnurkic": [
+      "C"
+    ],
+    "jeramigrant": [
+      "PF",
+      "SF"
+    ],
+    "anferneehardaway": [
+      "PG",
+      "SG"
+    ],
+    "paolobanchero": [
+      "PF",
+      "SF"
+    ],
+    "dannymanning": [
+      "PF",
+      "SF"
+    ],
+    "paulpressey": [
+      "PG",
+      "SG"
+    ],
+    "cliffordray": [
+      "C"
+    ],
+    "cooperflagg": [
+      "SF"
+    ],
+    "jalenduren": [
+      "C"
+    ],
+    "konknueppel": [
+      "SG"
+    ],
+    "dylanharper": [
+      "PG",
+      "SG"
+    ],
+    "ausarthompson": [
+      "SF"
+    ],
+    "stephoncastle": [
+      "PG"
+    ],
+    "stephenjackson": [
+      "SG",
+      "SF",
+      "PF"
+    ],
+    "nickeilalexanderwalker": [
+      "SG",
+      "SF"
+    ],
+    "nickielalexanderwalker": [
+      "SG",
+      "SF"
+    ],
+    "dontedivincenzo": [
+      "SG",
+      "PG"
+    ],
+    "dysondaniels": [
+      "PG",
+      "SG",
+      "SF"
+    ],
+    "andersonvarejao": [
+      "C",
+      "PF"
+    ],
+    "tyjerome": [
+      "PG"
+    ],
+    "hotrodwilliams": [
+      "PF"
+    ],
+    "cameronjohnson": [
+      "SF"
+    ],
+    "shareefabdurrahim": [
+      "PF",
+      "SF"
+    ],
+    "julianchampagnie": [
+      "SF",
+      "PF"
+    ],
+    "ericgordon": [
+      "SG",
+      "SF"
+    ],
+    "aaronnesmith": [
+      "SF"
+    ],
+    "rickmahorn": [
+      "PF",
+      "C"
+    ],
+    "lionelhollins": [
+      "PG",
+      "SG"
+    ],
+    "cuttinomobley": [
+      "SG"
+    ],
+    "rickfox": [
+      "SF"
+    ],
+    "otisthorpe": [
+      "PF"
+    ],
+    "keithvanhorn": [
+      "SF",
+      "PF"
+    ],
+    "reggietheus": [
+      "SG"
+    ],
+    "montaellis": [
+      "SG"
+    ],
+    "billypaultz": [
+      "C",
+      "PF"
+    ],
+    "milesmcbride": [
+      "SG",
+      "PG"
+    ],
+    "neemiasqueta": [
+      "C"
+    ],
+    "averybradley": [
+      "SG",
+      "PG"
+    ]
+  }
+}

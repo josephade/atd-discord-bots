@@ -41,7 +41,7 @@ class OpportunityTests(unittest.TestCase):
                         self.assertLessEqual(row['ftm'], row['fta'])
                         self.assertLessEqual(row['fgm'], row['fga'])
                         self.assertLessEqual(row['tpm'], row['tpa'])
-                        self.assertLessEqual(row['min'], 37)
+                        self.assertLessEqual(row['min'], (40 if game['ot'] else 36) if version == engine.VERSION else 37)
             results.append((totals, players, capped))
         old, new = results
         for a, b in zip(old[0], new[0]):

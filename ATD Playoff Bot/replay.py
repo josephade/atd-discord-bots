@@ -15,6 +15,32 @@ def lineups(rng,box,duration,close=True):
     left=[r['min'] for r in box]
     if sum(left)!=5*duration or max(left)>duration:
         raise ValueError('This saved game has no complete set of minutes, so it cannot be shown.')
+    if all(row.get('rotation_model')=='multi_position' for row in box):
+        import multi_position_rotation
+        return multi_position_rotation.reconstruct(box,duration)
+    if all('position_minutes' in row for row in box):
+        # New games explicitly fill all five positions. Reconstruct each pair,
+        # rather than permitting two centres and no point guard on the court.
+        finish=(5 if duration==48 else 8) if close else 0
+        closers=[max((pos,pos+5),key=lambda i:left[i]) for pos in range(5)]
+        if any(left[i]<finish or left[i]-finish>duration-finish for i in closers):finish=0
+        for i in closers:left[i]-=finish
+        result=[];current=set()
+        for minute in range(duration-finish):
+            remaining=duration-finish-minute
+            active=[]
+            for pos in range(5):
+                pair=(pos,pos+5)
+                if sum(left[i] for i in pair)!=remaining:
+                    raise ValueError('Saved position minutes do not cover the full game.')
+                choices=[i for i in pair if left[i]>0]
+                def priority(i):
+                    return (left[i]==remaining,left[i]/remaining+(.18 if i in current else 0)+(.6 if i<5 and minute<6 else 0)+rng.random()*.05)
+                active.append(max(choices,key=priority))
+            current=set(active)
+            for i in active:left[i]-=1
+            result.append(sorted(active))
+        return result+[sorted(closers) for _ in range(finish)]
     # A close game finishes with the five who played most, as a coach would.
     finish=(5 if duration==48 else 8) if close else 0
     closers=sorted(sorted(range(10),key=lambda i:-left[i])[:5])
@@ -139,7 +165,17 @@ def build(game):
     lengths=[12]*4+[5]*(len(quarters[0])-4)
     starts=[sum(lengths[:q]) for q in range(len(lengths)+1)]
     close=abs(game['scores'][0]-game['scores'][1])<18
-    courts=[lineups(rng,box,starts[-1],close) for box in boxes]
+    if 'rotation_lineups' in game:
+        courts=game['rotation_lineups']
+        if len(courts)!=2 or any(len(court)!=starts[-1] for court in courts):
+            raise ValueError('Saved rotation lineups do not cover the full game.')
+        for side,court in enumerate(courts):
+            if any(len(on)!=5 or len(set(on))!=5 or any(i not in range(10) for i in on) for on in court):
+                raise ValueError('A saved rotation has an invalid five-player lineup.')
+            if [sum(i in on for on in court) for i in range(10)]!=[row['min'] for row in boxes[side]]:
+                raise ValueError('Saved rotation minutes do not match the box score.')
+    else:
+        courts=[lineups(rng,box,starts[-1],close) for box in boxes]
     teams=[team_events(rng,boxes[s],quarters[s],courts[s],starts) for s in (0,1)]
     left=[[dict(r) for r in box] for box in boxes]
     # How many of each event are still to come, to spread credits over the game.
@@ -175,7 +211,16 @@ def build(game):
                 if other is not None:chosen[i],chosen[other]=chosen[other],chosen[i]
         for i,(side,_,_) in enumerate(order):
             e=dict(chosen[i]);on=[list(courts[s][minutes[i]]) for s in (0,1)]
-            if e['player'] not in on[side]:on[side][rng.randrange(5)]=e['player']  # rare quick substitution
+            if e['player'] not in on[side]:
+                if 'rotation_lineups' in game:
+                    # A brief illustrated substitution must preserve positions,
+                    # even when matching scoring events to minute windows fails.
+                    positions=('PG','SG','SF','PF','C')
+                    slots=[pos for pos,p in enumerate(positions) if boxes[side][e['player']]['position_minutes'].get(p,0)>0]
+                    if not slots:raise ValueError('A scoring event has no eligible rotation position.')
+                    on[side][rng.choice(slots)]=e['player']
+                else:
+                    on[side][rng.randrange(5)]=e['player']  # legacy quick substitution
             def credit(team,stat,chance=1,exclude=None):
                 options=[p for p in on[team] if p!=exclude and left[team][p][stat]>0]
                 if not options or rng.random()>chance:return None

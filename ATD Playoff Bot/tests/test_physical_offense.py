@@ -109,7 +109,7 @@ class PhysicalOffenseTests(unittest.TestCase):
                         self.assertEqual(r['pts'],2*r['fgm']+r['tpm']+r['ftm'])
                         self.assertLessEqual(r['tpm'],r['tpa']);self.assertLessEqual(r['fgm'],r['fga'])
                         self.assertLessEqual(r['tpa'],r['fga']);self.assertLessEqual(r['ftm'],r['fta'])
-                        self.assertLessEqual(r['min'],37)
+                        self.assertLessEqual(r['min'],40 if game['ot'] else 36)
                         if r['name'] in rows:
                             t=rows[r['name']];t['fga']+=r['fga'];t['quality']+=r['matchup_two_pct'];t['three_quality']+=r['matchup_three_pct']
             totals.append(rows)

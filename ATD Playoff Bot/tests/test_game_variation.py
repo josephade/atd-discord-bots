@@ -35,7 +35,7 @@ class GameVariationTests(unittest.TestCase):
                 self.assertEqual(sum(r['pts'] for r in b),g['scores'][side])
                 self.assertEqual(sum(r['min'] for r in b),265 if g['ot'] else 240)
                 for r in b:
-                    self.assertLessEqual(r['min'],37)
+                    self.assertLessEqual(r['min'],40 if g['ot'] else 36)
                     self.assertEqual(r['pts'],2*r['fgm']+r['tpm']+r['ftm'])
                     self.assertLessEqual(r['fgm'],r['fga'])
                     self.assertLessEqual(r['tpm'],r['tpa'])

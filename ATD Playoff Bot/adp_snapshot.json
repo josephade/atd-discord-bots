@@ -1,6 +1,6 @@
 {
   "source": "https://docs.google.com/spreadsheets/d/1mMhFPnoye0hAObNyntMLv4IGBS5_6ZVGVCNpQDHndJ4/edit#gid=1913792129",
-  "as_of": "2026-12-01",
+  "as_of": "2026-12-17",
   "players": {
     "michaeljordan": {
       "name": "Michael Jordan",
@@ -422,20 +422,20 @@
       "name": "Gilbert Arenas",
       "adp": 106.45
     },
+    "andreiguodala": {
+      "name": "Andre Iguodala",
+      "adp": 106.7
+    },
     "jamesworthy": {
       "name": "James Worthy",
-      "adp": 106.7
+      "adp": 106.75
     },
     "alhorford": {
       "name": "Al Horford",
-      "adp": 106.75
+      "adp": 107.9
     },
     "alexenglish": {
       "name": "Alex English",
-      "adp": 107.9
-    },
-    "andreiguodala": {
-      "name": "Andre Iguodala",
       "adp": 108.0
     },
     "mikeconley": {
@@ -490,24 +490,24 @@
       "name": "Donovan Mitchell",
       "adp": 124.1
     },
+    "derrickrose": {
+      "name": "Derrick Rose",
+      "adp": 124.15
+    },
     "derekharper": {
       "name": "Derek Harper",
-      "adp": 124.15
+      "adp": 124.4
     },
     "bamadebayo": {
       "name": "Bam Adebayo",
-      "adp": 124.4
+      "adp": 125.85
     },
     "bradleybeal": {
       "name": "Bradley Beal",
-      "adp": 125.85
+      "adp": 127.05
     },
     "dannygranger": {
       "name": "Danny Granger",
-      "adp": 127.05
-    },
-    "derrickrose": {
-      "name": "Derrick Rose",
       "adp": 128.1
     },
     "elginbaylor": {
@@ -594,36 +594,36 @@
       "name": "Shane Battier",
       "adp": 147.1
     },
+    "jamorant": {
+      "name": "Ja Morant",
+      "adp": 147.15
+    },
     "desmondbane": {
       "name": "Desmond Bane",
-      "adp": 147.15
+      "adp": 151.1
     },
     "artisgilmore": {
       "name": "Artis Gilmore",
-      "adp": 151.1
+      "adp": 152.0
     },
     "bobdandridge": {
       "name": "Bob Dandridge",
-      "adp": 152.0
+      "adp": 152.3
     },
     "chriswebber": {
       "name": "Chris Webber",
-      "adp": 152.3
+      "adp": 154.2
     },
     "dariusgarland": {
       "name": "Darius Garland",
-      "adp": 154.2
+      "adp": 154.35
     },
     "davidthompson": {
       "name": "David Thompson",
-      "adp": 154.35
+      "adp": 154.5
     },
     "dennisrodman": {
       "name": "Dennis Rodman",
-      "adp": 154.5
-    },
-    "jamorant": {
-      "name": "Ja Morant",
       "adp": 155.9
     },
     "joejohnson": {

@@ -18,7 +18,7 @@ SOURCE=dict(sheet='roster-sheet',tab='ATD 113',standings=dict(sheet='voting-shee
 
 
 def teams():
-    return [dict(seed=i,name=f'Team {i}',logo=f'<:Team{i}:{100+i}>',roster=roster(f'Team {i} player')) for i in range(1,17)]
+    return [dict(seed=i,name=f'Team {i}',gm_names=str(100000000000000000+i),logo=f'<:Team{i}:{100+i}>',roster=roster(f'Team {i} player')) for i in range(1,17)]
 
 
 def sheet_rows(data):
@@ -102,6 +102,7 @@ class LiveWorkflowTests(unittest.IsolatedAsyncioTestCase):
         self.tmp=tempfile.TemporaryDirectory()
         self.db=Store(Path(self.tmp.name)/'state.sqlite3')
         self.data=teams()
+        for team in self.data:team["gm_ids"]=[int(team["gm_names"])]
         self.cache=Path(self.tmp.name)/'no-cache.sqlite3'
 
     async def asyncTearDown(self):
