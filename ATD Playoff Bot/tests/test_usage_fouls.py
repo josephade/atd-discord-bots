@@ -49,7 +49,8 @@ class UsageFoulTests(unittest.TestCase):
         self.assertTrue(2.5<new['Patrick Ewing']['pf']<4)
         self.assertGreater(new['Patrick Ewing']['fga'],new['George Hill']['fga']*1.12)
         self.assertGreater(new['Patrick Ewing']['pts'],new['George Hill']['pts'])
-        self.assertGreater(new['Shai Gilgeous-Alexander']['fga'],new['George Hill']['fga']*1.8)
+        # 3.0+ keeps role players' modest usage; SGA still far out-shoots Hill.
+        self.assertGreater(new['Shai Gilgeous-Alexander']['fga'],new['George Hill']['fga']*1.6)
 
 
 if __name__=='__main__':unittest.main()

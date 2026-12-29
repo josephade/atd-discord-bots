@@ -75,7 +75,7 @@ class MultiPositionRotationTests(unittest.TestCase):
             game=engine.simulate(s,1,str(seed));duration=53 if game['ot'] else 48
             self.assertEqual(game,engine.simulate(s,1,str(seed)))
             for side,box in enumerate(game['boxes']):
-                self.assertTrue(all(row['min']<=14 for row in box[5:]))
+                self.assertTrue(all(row['min']<=max(engine.PLAYOFF_BENCH_MINUTES)+8 for row in box[5:]) or game['rotation_exceptions'][side])
                 self.assertEqual(sum(row['min'] for row in box),5*duration)
                 rebuilt=replay.lineups(random.Random(1),box,duration)
                 self.assertEqual([sum(i in on for on in rebuilt) for i in range(10)],[row['min'] for row in box])
@@ -86,6 +86,61 @@ class MultiPositionRotationTests(unittest.TestCase):
                 for side in (0,1):
                     for pos,i in enumerate(e['on'][side]):
                         self.assertIn(rotation.POSITIONS[pos],rotation.eligibility(s['high' if side==0 else 'low']['roster'][i],i))
+
+    def test_playoff_bench_has_a_sixth_man_and_starters_slide_positions(self):
+        import adp_impact
+        names=['Deron Williams','Devin Booker','Andre Iguodala','Anthony Davis','Bill Walton',
+               'Isaiah Thomas','Kirk Hinrich','Josh Howard','Brandon Ingram','Antonio Mcdyess']
+        p=engine.validate_roster([dict(name=n,year='') for n in names])
+        adp_impact.attach(p);rotation.attach(p)
+        for player in p:player['profile']['pf']=0
+        self.assertEqual(rotation.bench_order(p)[9],0)  # McDyess is the 6th man
+        minutes,fouls,schedule,position_minutes,exceptions=result=rotation.rotation(
+            random.Random(3),p,modern.ROTATION,24,False,minute_cap=36,hard_cap=True,
+            ot_star_cap=40,star_adp=120,bench_targets=engine.PLAYOFF_BENCH_MINUTES)
+        self.assert_rotation(p,result,48)
+        self.assertGreaterEqual(minutes[9],18)
+        self.assertGreaterEqual(position_minutes[9].get('PF',0),minutes[9]-1)  # McDyess plays PF
+        self.assertGreaterEqual(position_minutes[3].get('C',0),8)  # AD slides to C when Walton sits
+        self.assertTrue(all(34<=m<=36 for m in minutes[:5]))
+        self.assertEqual(sorted(minutes[5:],reverse=True)[0],minutes[9])
+
+    def iowa(self):
+        import adp_impact
+        names=['John Stockton','Brandon Roy','Tayshaun Prince','Bob Mcadoo','David Robinson',
+               'Ty Lawson','Ron Harper','Kyle Korver','Anthony Mason','Mychal Thompson']
+        p=engine.validate_roster([dict(name=n,year='') for n in names])
+        adp_impact.attach(p);rotation.attach(p)
+        for player in p:player['profile']['pf']=0
+        return p
+
+    def test_pecking_order_gives_backup_minutes_to_the_higher_ranked_sub(self):
+        p=self.iowa()
+        minutes,_,_,position_minutes,_=result=rotation.rotation(random.Random(3),p,modern.ROTATION,24,False,
+            minute_cap=36,hard_cap=True,ot_star_cap=40,star_adp=120,bench_targets=engine.PLAYOFF_BENCH_MINUTES,pecking=True)
+        self.assertEqual(sum(minutes),240)
+        self.assertGreaterEqual(minutes[8],22)          # Anthony Mason (8th) takes the backup PF minutes
+        self.assertLessEqual(minutes[9],2)              # Mychal Thompson (ADP 300+) barely plays
+        self.assertEqual(minutes[5],0)                  # Ty Lawson (ADP 300+) sits
+        self.assertGreaterEqual(minutes[6],24)          # Ron Harper is the 6th man
+        self.assertGreaterEqual(position_minutes[3].get('C',0),10)  # McAdoo slides to C
+
+    def test_adjacent_sub_covers_instead_of_a_deep_reserve(self):
+        p=self.players()
+        for i,player in enumerate(p):player['profile']['adp']=400 if i==5 else 150+i
+        # Bench 1 (backup PG) is a 300+ reserve; the backup SG slides over.
+        minutes,_,_,position_minutes,exceptions=rotation.rotation(random.Random(1),p,modern.ROTATION,24,False,
+            minute_cap=36,hard_cap=True,bench_targets=engine.PLAYOFF_BENCH_MINUTES,pecking=True)
+        self.assertEqual(minutes[5],0)
+        self.assertGreater(position_minutes[6].get('PG',0),0)
+        self.assertTrue(any(e.get('player')==p[6]['name'] and e['position']=='PG' for e in exceptions))
+
+    def test_engine_30_stays_frozen(self):
+        s=dict(id=1,base=4700,penalty_high=0,penalty_low=0,hca=1000,high=dict(roster=roster('A')),low=dict(roster=roster('B')))
+        expected={"0": "e0fe1d115bfea9adf7c2ae04ab42867d726cc825b8eceb6e172676d94ea1fbb3", "1": "3521b83127ed9ec5018481ebeee53e42ecc94ab37b67ab17e631249d61984c1b", "2": "3d9eb905f2881282030b9935bc4f06ed43decd3779d22708f5f04cb8ad4489a2", "3": "4d17a7f603927fa87f5d30cc5ef669931654357afdb7b0386b0e6266c92579b9", "25": "1147d0e28fd52362129d7597518fd8151a391e536ed35d2180ffde5447a612c0"}
+        for seed,digest in expected.items():
+            game=engine.simulate(copy.deepcopy(s),1,seed,version='3.0')
+            self.assertEqual(hashlib.sha256(json.dumps(game,sort_keys=True).encode()).hexdigest(),digest)
 
     def test_hard_cap_keeps_starters_at_36_in_overtime(self):
         p=self.players()

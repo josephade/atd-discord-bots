@@ -47,8 +47,10 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(hashlib.sha256(json.dumps(priorities_version,sort_keys=True).encode()).hexdigest(),
                          'a279bde83c446e7936e5165dea86fb9a41a8eedd5515558ccbc90ebd050f9ffe')
         current=engine.simulate(series(),1,'legacy-audit-fixture')
-        for key in ('roll','winner','odds_high','scores','quarters','ot'):
+        for key in ('roll','winner','odds_high','ot'):
             self.assertEqual(game[key],current[key])
+        # 3.0+: scores follow roster talent; the voted margin is unchanged.
+        self.assertEqual(game['scores'][0]-game['scores'][1],current['scores'][0]-current['scores'][1])
 
     def test_scoring_and_playmaking_roles_are_separate_and_follow_lineup_and_season(self):
         players=roster()
@@ -188,7 +190,8 @@ class EngineTests(unittest.TestCase):
         second=engine.simulate(s,1,'fixed-seed')
         self.assertEqual(first['winner'],second['winner'])
         self.assertEqual(first['roll'],second['roll'])
-        self.assertEqual(first['scores'],second['scores'])
+        # 3.0+: a stronger offense raises the score environment, never the margin.
+        self.assertEqual(first['scores'][0]-first['scores'][1],second['scores'][0]-second['scores'][1])
 
     def test_many_games_have_consistent_scores_shooting_minutes_and_defense(self):
         s=series();overtime=False

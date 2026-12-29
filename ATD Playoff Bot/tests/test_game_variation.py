@@ -30,7 +30,8 @@ class GameVariationTests(unittest.TestCase):
             g=engine.simulate(s,1,seed)
             old=engine.simulate(s,1,seed,version='2.1') if i<20 else None
             if old:
-                for k in ('roll','odds_high','winner','scores','ot'):self.assertEqual(g[k],old[k])
+                for k in ('roll','odds_high','winner','ot'):self.assertEqual(g[k],old[k])
+                self.assertEqual(g['scores'][0]-g['scores'][1],old['scores'][0]-old['scores'][1])
             for side,b in enumerate(g['boxes']):
                 self.assertEqual(sum(r['pts'] for r in b),g['scores'][side])
                 self.assertEqual(sum(r['min'] for r in b),265 if g['ot'] else 240)

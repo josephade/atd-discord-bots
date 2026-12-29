@@ -70,6 +70,15 @@ def footer(draw,y,note='SIMULATED GAME - not historical NBA results'):
     text(draw,(55,y),note,20,MUTED)
 
 
+def playoff_bench(game):
+    """Engine 3.0+ plays a ranked 6th-10th man bench instead of flat 13-14 minutes."""
+    try:return tuple(int(x) for x in str(game.get('version','0')).split('.'))>=(3,0)
+    except ValueError:return False
+
+
+PLAYOFF_NOTE='Playoff rotation | 6th-10th men by ADP and position need; starters max 36 (40 in OT for rounds 1-4)'
+
+
 def estimated_count(series):
     return sum(p['profile'].get('source')=='estimated positional baseline' for team in (series['high'],series['low']) for p in team['roster'])
 
@@ -146,7 +155,8 @@ def box_card(series,game,side):
     text(d,(55,1010),'First five rows: starters. All figures are simulated.',23,MUTED)
     footer(d,1100,f'SIMULATED BOX SCORE  |  {estimated_count(series)}/20 estimated baselines  |  Voting odds decide the winner')
     if any(p.get('modern_era_projection') for p in rows):
-        note=('Modern-era projection | 13-14 min bench targets; foul-outs/OT can raise minutes'
+        note=(PLAYOFF_NOTE if playoff_bench(game) else
+              'Modern-era projection | 13-14 min bench targets; foul-outs/OT can raise minutes'
               if any(p.get('rotation_model')=='multi_position' for p in rows)
               else 'Modern-era shooting projection | 37-minute player limit')
         text(d,(55,1130),note,18,MUTED)
@@ -232,5 +242,6 @@ def stats_card(series,games):
               else 'Modern-era shooting projection | 37-minute player limit')
         if any(p.get('rotation_model')=='multi_position' for g in games for box in g['boxes'] for p in box):
             note='Multi-position rotations | 13-14 min bench targets; foul-outs/OT can raise minutes'
+        if all(playoff_bench(g) for g in games):note=PLAYOFF_NOTE
         text(d,(55,footer_y+30),note,18,MUTED)
     return png(image)

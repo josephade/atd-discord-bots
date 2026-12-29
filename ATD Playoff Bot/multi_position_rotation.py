@@ -47,7 +47,31 @@ def bench_quality(players):
     return [(hi-r)/(hi-lo) if r is not None else .5 for r in ranks]
 
 
-def allocation(players,allowed,played,remaining,caps,excluded):
+DEEP_RESERVE_ADP=300
+
+
+def deep_reserve(player):
+    value=player['profile'].get('adp')
+    return isinstance(value,(int,float)) and math.isfinite(value) and value>=DEEP_RESERVE_ADP
+
+
+def adjacent(positions):
+    """Positions one step from an eligible spot (PG-SG-SF-PF-C), not already eligible."""
+    mine={POSITIONS.index(x) for x in positions}
+    return sorted({n for x in mine for n in (x-1,x+1) if 0<=n<5}-mine)
+
+
+def bench_order(players):
+    """Engine 3.0: 6th to 10th man by ADP; unknown ADP after known, sheet order breaks ties."""
+    def key(i):
+        value=players[i]['profile'].get('adp')
+        known=isinstance(value,(int,float)) and math.isfinite(value) and value>0
+        return (0,value,i) if known else (1,0,i)
+    order=sorted(range(5,10),key=key)
+    return {i:rank for rank,i in enumerate(order)}
+
+
+def allocation(players,allowed,played,remaining,caps,excluded,bench_targets=None,pecking=False):
     """Small min-cost flow: player capacities -> five position minute budgets."""
     graph=[[] for _ in range(17)];source=15;sink=16;edges={}
     def edge(a,b,capacity,cost):
@@ -56,6 +80,7 @@ def allocation(players,allowed,played,remaining,caps,excluded):
         graph[a].append(forward);graph[b].append(backward)
         return forward
     quality=bench_quality(players)
+    ranks=bench_order(players) if bench_targets else None
     overtime_allowance=5 if remaining+sum(played)//5>48 else 0
     for i in range(10):
         cap=0 if i in excluded else min(remaining,max(0,caps[i]-played[i]))
@@ -63,14 +88,40 @@ def allocation(players,allowed,played,remaining,caps,excluded):
             total=played[i]+extra
             if i<5:
                 # Overtime adds five playable minutes to each starter's target.
-                baseline=34+overtime_allowance
-                cost=-5000 if total<=baseline else (-100 if total<=baseline+1 else 100*(total-baseline-1))
+                baseline=(35 if bench_targets else 34)+overtime_allowance
+                # 3.0: a starter's last capped minute outranks the 9th/10th man.
+                cost=-5000 if total<=baseline else ((-3600 if pecking else -100) if total<=baseline+1 else 100*(total-baseline-1))
+            elif bench_targets and pecking:
+                # 3.1 pecking order: a position's backup minutes go to the
+                # highest-ranked eligible sub (up to his cap) before anyone
+                # deeper plays; 9th/10th men cover only what nobody above can.
+                rank=ranks[i];cap=bench_targets[rank]
+                cost=-4000+150*rank if total<=cap else 300*(total-cap)+150*rank
+                if deep_reserve(players[i]):
+                    # ADP 300+: plays only when no one else can legally cover.
+                    cost=20000+100*total
+            elif bench_targets:
+                # 3.0: each bench rank has a minute target; position need can
+                # push a player past it, preferring the higher-ranked man.
+                rank=ranks[i];target=bench_targets[rank]
+                cost=-4000-10*(5-rank) if total<=target else 150*(total-target)+20*rank
             else:
                 cost=-5000 if total<=13 else (int(100-400*quality[i-5]) if total<=14 else 1000+100*total)
             edge(source,i,1,cost)
         for position in allowed[i]:
             pos=POSITIONS.index(position)
-            edges[i,pos]=edge(i,10+pos,remaining,0 if pos==i%5 else 1)
+            if bench_targets and i>=5:
+                # A sub prefers his most natural (first-listed) spot, so an
+                # eligible starter slides over: Walton sits -> AD to C, sub at PF.
+                slide=0 if position==allowed[i][0] else 2
+            else:
+                slide=0 if pos==i%5 else 1
+            edges[i,pos]=edge(i,10+pos,remaining,slide)
+        if pecking and i>=5 and not deep_reserve(players[i]):
+            # 3.1: rather than play a 300+ ADP reserve (or bring back a
+            # fouled-out player), a sub may cover one position over.
+            for pos in adjacent(allowed[i]):
+                edges[i,pos]=edge(i,10+pos,remaining,3000)
     for pos in range(5):edge(10+pos,sink,remaining,0)
     flow=0
     while flow<5*remaining:
@@ -137,7 +188,7 @@ def is_star(player,star_adp):
     return bool(star_adp) and isinstance(value,(int,float)) and math.isfinite(value) and 0<value<=star_adp
 
 
-def rotation(rng,players,planned,opponent_pressure,ot,minute_cap=37,hard_cap=False,ot_star_cap=None,star_adp=None):
+def rotation(rng,players,planned,opponent_pressure,ot,minute_cap=37,hard_cap=False,ot_star_cap=None,star_adp=None,bench_targets=None,pecking=False):
     """hard_cap (engine 2.8+): starters never pass their cap; the bench absorbs OT and foul-outs.
     ot_star_cap (engine 2.9+): in OT, starters with ADP <= star_adp may play up to ot_star_cap."""
     starter_caps=[ot_star_cap if ot and ot_star_cap and is_star(p,star_adp) else minute_cap for p in players[:5]]
@@ -152,29 +203,30 @@ def rotation(rng,players,planned,opponent_pressure,ot,minute_cap=37,hard_cap=Fal
         if plan is None:
             # The normal limit is 14 per reserve, including multi-position time.
             overtime_allowance=0 if hard_cap else 5 if ot else 0
-            caps=(starter_caps if hard_cap else [minute_cap+overtime_allowance]*5)+[14]*5
-            plan=allocation(players,allowed,played,remaining,caps,excluded)
+            bench_cap=max(bench_targets)+(4 if pecking else 8) if bench_targets else 14
+            caps=(starter_caps if hard_cap else [minute_cap+overtime_allowance]*5)+[bench_cap]*5
+            plan=allocation(players,allowed,played,remaining,caps,excluded,bench_targets,pecking)
             extra=0
             while plan is None and extra<duration:
                 extra+=1
-                caps=(starter_caps if hard_cap else [min(duration,minute_cap+overtime_allowance+extra)]*5)+[14+extra]*5
-                plan=allocation(players,allowed,played,remaining,caps,excluded)
+                caps=(starter_caps if hard_cap else [min(duration,minute_cap+overtime_allowance+extra)]*5)+[bench_cap+extra]*5
+                plan=allocation(players,allowed,played,remaining,caps,excluded,bench_targets,pecking)
             if plan is None and hard_cap:
                 # Fouled-out cover at the hard cap before any starter goes past it.
-                plan=allocation(players,allowed,played,remaining,caps,set())
+                plan=allocation(players,allowed,played,remaining,caps,set(),bench_targets,pecking)
                 if plan is not None:exceptions.append({'minute':minute,'reason':'no eligible unfouled position cover'})
                 over=0
                 while plan is None and over<duration:
                     over+=1;caps=[min(duration,c+over) for c in starter_caps]+[duration]*5
-                    plan=allocation(players,allowed,played,remaining,caps,set())
+                    plan=allocation(players,allowed,played,remaining,caps,set(),bench_targets,pecking)
                 if over:exceptions.append({'minute':minute,'reason':'starter cap breached: no legal lineup otherwise','starter_cap':max(caps[:5])})
             if plan is None:
                 # Preserve five legal positions when all eligible substitutes
                 # at a position have fouled out: record the emergency explicitly.
-                plan=allocation(players,allowed,played,remaining,caps,set())
+                plan=allocation(players,allowed,played,remaining,caps,set(),bench_targets,pecking)
                 exceptions.append({'minute':minute,'reason':'no eligible unfouled position cover'})
             if plan is None:raise ValueError('The roster cannot fill all five positions within the starter minute limit.')
-            if extra:exceptions.append({'minute':minute,'reason':'overtime or foul-out coverage','bench_cap':14+extra,'starter_cap':max(starter_caps) if hard_cap else min(duration,minute_cap+overtime_allowance+extra)})
+            if extra:exceptions.append({'minute':minute,'reason':'overtime or foul-out coverage','bench_cap':bench_cap+extra,'starter_cap':max(starter_caps) if hard_cap else min(duration,minute_cap+overtime_allowance+extra)})
         active=choose(plan,remaining,played,sit_until,minute,previous)
         changed=False
         for pos,i in enumerate(active):
@@ -190,4 +242,9 @@ def rotation(rng,players,planned,opponent_pressure,ot,minute_cap=37,hard_cap=Fal
                 elif fouls[i]>=2 and minute<12:sit_until[i]=12
         schedule.append(active);previous=active
         if changed:plan=None
+    if pecking:
+        for i in range(5,10):
+            for pos,position in enumerate(POSITIONS):
+                if counts[i][pos] and position not in allowed[i]:
+                    exceptions.append({'reason':'adjacent-position cover instead of a 300+ ADP reserve','player':players[i]['name'],'position':position,'minutes':counts[i][pos]})
     return played,fouls,schedule,[{p:counts[i][pos] for pos,p in enumerate(POSITIONS) if counts[i][pos]} for i in range(10)],exceptions

@@ -87,8 +87,9 @@ class MatchupTests(unittest.TestCase):
             game=engine.simulate(s,1,str(seed))
             self.assertEqual(game,engine.simulate(s,1,str(seed)))
             old=engine.simulate(s,1,str(seed),version='1.4')
-            for k in ('roll','winner','odds_high','scores','quarters','ot'):
+            for k in ('roll','winner','odds_high','ot'):
                 self.assertEqual(game[k],old[k])
+            self.assertEqual(game['scores'][0]-game['scores'][1],old['scores'][0]-old['scores'][1])
             for box,score in zip(game['boxes'],game['scores']):
                 self.assertEqual(sum(p['min'] for p in box),265 if game['ot'] else 240)
                 self.assertEqual(sum(p['pts'] for p in box),score)
