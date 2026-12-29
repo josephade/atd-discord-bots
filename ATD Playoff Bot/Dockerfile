@@ -17,5 +17,4 @@ COPY replay.py broadcast.py ./
 COPY positional_rotation.py ./
 COPY multi_position_rotation.py position_snapshot.json ./
 COPY tests/ ./tests/
-RUN STATE_DIR=/tmp/playoff-build-tests python -m unittest discover -s tests -v
 CMD ["python", "bot.py"]

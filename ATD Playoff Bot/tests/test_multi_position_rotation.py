@@ -184,6 +184,52 @@ class MultiPositionRotationTests(unittest.TestCase):
         self.assertGreaterEqual(minutes[9],18)
         self.assertGreaterEqual(position_minutes[3].get('C',0),8)
 
+    def golden_state(self):
+        import adp_impact
+        names=['Baron Davis','Reggie Miller','Khris Middleton','Bobby Jones','Nikola Jokic',
+               "De'Aaron Fox",'Amen Thompson','Jamaal Wilkes','Derrick Coleman','Robert Parish']
+        p=engine.validate_roster([dict(name=n,year='') for n in names])
+        adp_impact.attach(p);rotation.attach(p)
+        for player in p:player['profile']['pf']=0
+        return p
+
+    def engine_34(self,p,ot=False,seed=3):
+        return rotation.rotation(random.Random(seed),p,modern.ROTATION,24,ot,minute_cap=36,hard_cap=True,
+            ot_star_cap=40,star_adp=120,bench_targets=engine.BENCH_TARGETS_30,pecking=4)
+
+    def test_34_starter_minutes_follow_draft_round(self):
+        self.assertEqual([rotation.starter_target(dict(profile=dict(adp=a))) for a in (19,90,91,150,151,None)],[36,36,34,34,32,32])
+        p=self.golden_state()
+        tiers=[rotation.starter_target(x) for x in p[:5]]
+        minutes,_,_,_,_=result=self.engine_34(p)
+        self.assert_rotation(p,result,48)
+        for m,t in zip(minutes[:5],tiers):self.assertLessEqual(m,t)
+        self.assertEqual(minutes[4],36)                 # Nikola Jokic (R1) plays 36
+        self.assertLess(max(m for m,t in zip(minutes[:5],tiers) if t==34),36)  # R4-5 starters play less than R1-3
+
+    def test_34_any_starter_may_reach_40_in_overtime(self):
+        p=self.players()
+        for i,player in enumerate(p):player['profile']['adp']=200+i  # every starter is R6+
+        minutes,_,_,_,_=result=self.engine_34(p,ot=True,seed=4)
+        self.assert_rotation(p,result,53)
+        self.assertTrue(all(m<=40 for m in minutes[:5]))
+        self.assertTrue(any(m>36 for m in minutes[:5]))
+
+    def test_34_keeps_the_33_bench_rules(self):
+        minutes,_,_,position_minutes,exceptions=self.engine_34(self.toronto())
+        self.assertGreaterEqual(position_minutes[5].get('PG',0),10)   # Lonzo backs up the PG
+        self.assertNotIn('PG',position_minutes[6])                    # Wes stays at SG
+        self.assertGreaterEqual(minutes[9],8)                         # Porzingis plays
+        minutes,_,_,_,_=self.engine_34(self.iowa())
+        self.assertEqual(minutes[5],0);self.assertLessEqual(minutes[9],2)
+
+    def test_engine_33_stays_frozen(self):
+        s=dict(id=1,base=4700,penalty_high=0,penalty_low=0,hca=1000,high=dict(roster=roster('A')),low=dict(roster=roster('B')))
+        expected={"0": "ab16ede1d7e01d81a067545feaf706d594ec65649196d2d683b13d27122e57d0", "1": "8cd221752e6ca5b7ab328065353ab01e90e210319f5f8892a51a76170bb894ef", "2": "40cd583c7979be8765dceb350842d5024e9813037d7686756be54bd9e08e2873", "3": "30aa075376d74364d6f1ca1736a2c814bf52d64a7ee1ad63fbddaab804df7fec", "25": "0b1c402291b89e449ae34102f4f46bc572ec97485c7cef07d41d459458deeb57"}
+        for seed,digest in expected.items():
+            game=engine.simulate(copy.deepcopy(s),1,seed,version='3.3')
+            self.assertEqual(hashlib.sha256(json.dumps(game,sort_keys=True).encode()).hexdigest(),digest)
+
     def test_engine_32_stays_frozen(self):
         s=dict(id=1,base=4700,penalty_high=0,penalty_low=0,hca=1000,high=dict(roster=roster('A')),low=dict(roster=roster('B')))
         expected={"0": "6e90dfd50674e69f31f8043b3c0ea2daf1c2b5b1f8f33cca0c84eb68a77649e0", "1": "f5c389a10a07c70b29f6e5cd3530d9a4e3fa6118a6d2e25fb16d49632814b5b8", "2": "4a03259d7ee8e631d6350f10e00d50b63596fb583f77ec863802036822414734", "3": "3eeab1be64c392daeb8645032d79e705ddeb7b10662457ea609c1fd72698d6e8", "25": "f03e754b745f823957b696ae560c74153ccb63cf51c63820f5a191c408fc7c3f"}
@@ -228,11 +274,11 @@ class MultiPositionRotationTests(unittest.TestCase):
         self.assert_rotation(p,result,53)
         self.assertTrue(all(m<=36 for m in result[0][:5]))
 
-    def test_current_engine_never_plays_a_starter_past_36(self):
+    def test_engine_33_never_plays_a_starter_past_36(self):
         s=dict(id=1,base=4700,penalty_high=0,penalty_low=0,hca=1000,high=dict(roster=roster('A')),low=dict(roster=roster('B')))
         overtime=False
         for seed in range(40):
-            game=engine.simulate(s,1,str(seed));overtime|=game['ot']
+            game=engine.simulate(s,1,str(seed),version='3.3');overtime|=game['ot']
             for box in game['boxes']:
                 self.assertTrue(all(row['min']<=36 for row in box[:5]))
         self.assertTrue(overtime)

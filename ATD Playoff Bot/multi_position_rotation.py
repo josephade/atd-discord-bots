@@ -95,7 +95,12 @@ def allocation(players,allowed,played,remaining,caps,excluded,bench_targets=None
                 # Overtime adds five playable minutes to each starter's target.
                 baseline=(35 if bench_targets else 34)+overtime_allowance
                 # 3.0: a starter's last capped minute outranks the 9th/10th man.
-                cost=-5000 if total<=baseline else ((-3600 if pecking else -100) if total<=baseline+1 else 100*(total-baseline-1))
+                if pecking and pecking>=4:
+                    # 3.4: a starter's target follows his draft round; past it he
+                    # plays only after the bench targets, before any 300+ reserve.
+                    target=min(40,starter_target(players[i])+overtime_allowance)
+                    cost=-5000 if total<=target else 2000+200*(total-target)
+                else:cost=-5000 if total<=baseline else ((-3600 if pecking else -100) if total<=baseline+1 else 100*(total-baseline-1))
             elif bench_targets and pecking and pecking>=3:
                 if deep_reserve(players[i]):
                     # 3.3: a 300+ ADP backup still plays his own position before
@@ -199,6 +204,13 @@ def reconstruct(box,duration):
     return result
 
 
+def starter_target(player):
+    """Engine 3.4: regulation minutes by draft round (30 teams): R1-3 36, R4-5 34, R6+ 32."""
+    value=player['profile'].get('adp')
+    known=isinstance(value,(int,float)) and math.isfinite(value) and value>0
+    return 36 if known and value<=90 else 34 if known and value<=150 else 32
+
+
 def is_star(player,star_adp):
     value=player['profile'].get('adp')
     return bool(star_adp) and isinstance(value,(int,float)) and math.isfinite(value) and 0<value<=star_adp
@@ -208,6 +220,9 @@ def rotation(rng,players,planned,opponent_pressure,ot,minute_cap=37,hard_cap=Fal
     """hard_cap (engine 2.8+): starters never pass their cap; the bench absorbs OT and foul-outs.
     ot_star_cap (engine 2.9+): in OT, starters with ADP <= star_adp may play up to ot_star_cap."""
     starter_caps=[ot_star_cap if ot and ot_star_cap and is_star(p,star_adp) else minute_cap for p in players[:5]]
+    if pecking and pecking>=4 and ot and ot_star_cap:
+        # 3.4: in overtime every starter may play up to ot_star_cap.
+        starter_caps=[ot_star_cap]*5
     duration=53 if ot else 48
     played=[0]*10;fouls=[0]*10;sit_until=[0]*10
     allowed=[eligibility(p,i) for i,p in enumerate(players)]
