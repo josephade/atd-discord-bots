@@ -18,7 +18,7 @@ import positional_rotation
 import multi_position_rotation
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
-VERSION = '3.5'
+VERSION = '3.6'
 HOME_HIGH = (True, True, False, False, True, False, True)
 POSITIONS = ('PG', 'SG', 'SF', 'PF', 'C') * 2
 ROTATION = [34, 34, 34, 34, 34, 18, 16, 14, 12, 10]
@@ -417,7 +417,7 @@ def finish_defense(rng, boxes, players, profile_defense=False, season_rebounding
 def simulate(series, number, seed, version=VERSION, forced_winner=None):
     if forced_winner not in (None,0,1):
         raise ValueError('Invalid winner override.')
-    if version not in ('1.0', '1.1', '1.2', '1.3', '1.4', '1.5', '1.6', '1.7', '1.8', '1.9', '2.0', '2.1', '2.2', '2.3', '2.4', '2.5', '2.6', '2.7', '2.8', '2.9', '3.0', '3.1', '3.2', '3.3', '3.4', VERSION):
+    if version not in ('1.0', '1.1', '1.2', '1.3', '1.4', '1.5', '1.6', '1.7', '1.8', '1.9', '2.0', '2.1', '2.2', '2.3', '2.4', '2.5', '2.6', '2.7', '2.8', '2.9', '3.0', '3.1', '3.2', '3.3', '3.4', '3.5', VERSION):
         raise ValueError('Unsupported simulation engine version.')
     rng = random.Random(int(hashlib.sha256(seed.encode()).hexdigest(),16))
     odds = probability(series['base'], number, series['penalty_high'], series['penalty_low'], series['hca'])
@@ -430,22 +430,27 @@ def simulate(series, number, seed, version=VERSION, forced_winner=None):
         # 3.0: deeper offenses score more; winner and margin are unchanged.
         centre=round(offense.scoring_environment(series)-3.5)
         losing_score = rng.randint(centre-12,centre+12)
-    elif version in ('3.1','3.2','3.3','3.4',VERSION):
+    elif version in ('3.1','3.2','3.3','3.4','3.5',VERSION):
         # 3.1+: the same draw as older engines, rescaled around the talent-based
         # centre, so the RNG stream (and therefore OT) matches older engines.
         centre=round(offense.scoring_environment(series)-3.5)
         losing_score = centre+round((rng.randint(88,116)-102)*12/14)
     else:
         losing_score = rng.randint(88,116)
-    score_adjustment=defense.pace_adjustment(series) if version in ('1.9','2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4',VERSION) else 0
+    score_adjustment=defense.pace_adjustment(series) if version in ('1.9','2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4','3.5',VERSION) else 0
     losing_score-=score_adjustment
-    if version==VERSION:
+    if version=='3.5':
         # 3.5: each team's score also follows its own firepower against this
         # opponent. Deterministic (no RNG draw); the voted winner stays ahead.
         envs=[offense.team_environment(series[k]['roster']) for k in ('high','low')]
         shift=[round(offense.SCORE_TALENT_35*(e-sum(envs)/2)) for e in envs]
         losing_score+=shift[1-winner]
         margin=max(1,margin+shift[winner]-shift[1-winner])
+    elif version==VERSION:
+        # 3.6: the drawn margin is kept (3.5 pushed it into 1-point games and
+        # blowouts). A loaded offense lifts the whole game's scoring instead.
+        envs=[offense.team_environment(series[k]['roster']) for k in ('high','low')]
+        losing_score+=round(offense.LEVEL_LIFT_36*abs(envs[0]-envs[1])/2)
     scores = [losing_score,losing_score]
     scores[winner] += margin
     ot = margin <= 5 and rng.random() < .16
@@ -459,13 +464,13 @@ def simulate(series, number, seed, version=VERSION, forced_winner=None):
         quarters = [quarter_scores(rng,scores[0]),quarter_scores(rng,scores[1])]
     players = [series['high']['roster'],series['low']['roster']]
     build_box = make_box_legacy if version == '1.0' else lambda *args: make_box(
-        *args, use_roles=version != '1.1', use_priorities=version in ('1.3','1.4','1.5','1.6','1.7','1.8','1.9','2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4',VERSION), shot_tendencies=version in ('1.4','1.5','1.6','1.7','1.8','1.9','2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4',VERSION))
-    if version in ('1.5','1.6','1.7','1.8','1.9','2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4',VERSION):
-        modern_era = version in ('1.6','1.7','1.8','1.9','2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4',VERSION)
+        *args, use_roles=version != '1.1', use_priorities=version in ('1.3','1.4','1.5','1.6','1.7','1.8','1.9','2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4','3.5',VERSION), shot_tendencies=version in ('1.4','1.5','1.6','1.7','1.8','1.9','2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4','3.5',VERSION))
+    if version in ('1.5','1.6','1.7','1.8','1.9','2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4','3.5',VERSION):
+        modern_era = version in ('1.6','1.7','1.8','1.9','2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4','3.5',VERSION)
         planned = ([m + (5 if ot and i >= 5 else 0) for i,m in enumerate(modern.ROTATION)] if modern_era else
                    [m + (5 if ot and i < 5 else 0) for i,m in enumerate(PLAYOFF_ROTATION)])
-        pressures = [(matchups.rim_pressure_index(roster, planned) if version in ('2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4',VERSION) else matchups.rim_pressure(roster, planned)) for roster in players]
-        if version in ('2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4',VERSION):
+        pressures = [(matchups.rim_pressure_index(roster, planned) if version in ('2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4','3.5',VERSION) else matchups.rim_pressure(roster, planned)) for roster in players]
+        if version in ('2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4','3.5',VERSION):
             # 2.8+: starters never exceed 36 minutes, even in foul-outs.
             # 2.9: in OT only rounds 1-4 starters (ADP <= 120, 30 teams) may reach 40.
             hard=version!='2.7'
@@ -473,12 +478,12 @@ def simulate(series, number, seed, version=VERSION, forced_winner=None):
             # 3.0: a real playoff bench, 6th to 10th man, ranked by ADP.
             if version=='3.0':stars['bench_targets']=BENCH_TARGETS_30
             # 3.2: out-of-position cover only replaces a 300+ ADP reserve or a fouled-out player.
-            if version in ('3.1','3.2','3.3','3.4',VERSION):stars.update(bench_targets=PLAYOFF_BENCH_MINUTES,pecking=2 if version=='3.2' else 1)
+            if version in ('3.1','3.2','3.3','3.4','3.5',VERSION):stars.update(bench_targets=PLAYOFF_BENCH_MINUTES,pecking=2 if version=='3.2' else 1)
             # 3.3: graded minutes for every sub under ADP 300; a 300+ ADP backup
             # plays his own position before anyone covers out of position.
             if version=='3.3':stars.update(bench_targets=BENCH_TARGETS_30,pecking=3)
             # 3.4: starters' minutes follow draft round (36/34/32); any starter may reach 40 in OT.
-            if version in ('3.4',VERSION):stars.update(bench_targets=BENCH_TARGETS_30,pecking=4)
+            if version in ('3.4','3.5',VERSION):stars.update(bench_targets=BENCH_TARGETS_30,pecking=4)
             rotate=lambda *args: multi_position_rotation.rotation(*args,minute_cap=36 if hard else 37,hard_cap=hard,**stars)
         else:
             rotate=lambda *args: (positional_rotation.rotation if version=='2.6' else matchups.rotation)(*args,minute_cap=37 if modern_era else None)
@@ -489,37 +494,37 @@ def simulate(series, number, seed, version=VERSION, forced_winner=None):
         if modern_era:
             for s,context in enumerate(contexts):
                 context['perimeter']=[modern.perimeter_resistance(p,players[1-s],rotations[1-s][0]) for p in players[s]]
-                if version in ('1.7','1.8','1.9','2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4',VERSION):
+                if version in ('1.7','1.8','1.9','2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4','3.5',VERSION):
                     outside=[spacing.coverage(p,players[1-s],rotations[1-s][0]) for p in players[s]]
                     context['perimeter']=[x[0] for x in outside]
                     context['three_adjustments']=[x[1] for x in outside]
                     context['interior']=spacing.stretched_interior(players[1-s],rotations[1-s][0],players[s],rotations[s][0])
-                if version in ('1.8','1.9','2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4',VERSION):
+                if version in ('1.8','1.9','2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4','3.5',VERSION):
                     motion=[tendencies.motion_coverage(p,players[1-s],rotations[1-s][0]) for p in players[s]]
                     context.update(perimeter=[x[0] for x in motion],three_adjustments=[x[1] for x in motion],
                                    motion_system=[x[2] for x in motion],motion_volume=[x[3] for x in motion])
                     context['interior']=spacing.stretched_interior(players[1-s],rotations[1-s][0],players[s],rotations[s][0],shooting=tendencies.shooting)
-                if version in ('1.9','2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4',VERSION):
+                if version in ('1.9','2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4','3.5',VERSION):
                     context['duels']=defense.duels(players[s],players[1-s],rotations[1-s][0],context['motion_system'])
-                    if version in ('2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4',VERSION):
+                    if version in ('2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4','3.5',VERSION):
                         context['duels']=defense.post_moves(players[s],players[1-s],rotations[1-s][0],context['duels'])
                     for i,p in enumerate(players[s]):
                         if p['position'] in ('PG','SG','SF') and not p['profile'].get('motion_shooter'):
                             context['three_adjustments'][i]=min(context['three_adjustments'][i],-.08*context['duels'][i]['outside'])
-        if version in ('2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4',VERSION):
+        if version in ('2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4','3.5',VERSION):
             for side,context in enumerate(contexts):
                 context['physical']=[physical.matchup(p,players[1-side],rotations[1-side][0],context['interior']) for p in players[side]]
-        boxes = [offense.make_box(rng,roster,score,context,offensive_roles(roster), coupled=version in ('2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4',VERSION),dynamic=version in ('2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4',VERSION),skill_usage=version in ('2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4',VERSION),balanced=3 if version==VERSION else 2 if version in ('3.1','3.2','3.3','3.4') else 1 if version=='3.0' else 0) if version in ('2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4',VERSION) else make_box(rng,roster,score,ot,matchup=context,modern_era=modern_era,spacing_era=version in ('1.7','1.8','1.9','2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4',VERSION),scouting_era=version in ('1.8','1.9','2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4',VERSION),defensive_era=version in ('1.9','2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4',VERSION))
+        boxes = [offense.make_box(rng,roster,score,context,offensive_roles(roster), coupled=version in ('2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4','3.5',VERSION),dynamic=version in ('2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4','3.5',VERSION),skill_usage=version in ('2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4','3.5',VERSION),balanced=3 if version in ('3.5',VERSION) else 2 if version in ('3.1','3.2','3.3','3.4') else 1 if version=='3.0' else 0) if version in ('2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4','3.5',VERSION) else make_box(rng,roster,score,ot,matchup=context,modern_era=modern_era,spacing_era=version in ('1.7','1.8','1.9','2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4','3.5',VERSION),scouting_era=version in ('1.8','1.9','2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4','3.5',VERSION),defensive_era=version in ('1.9','2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4','3.5',VERSION))
                  for roster,score,context in zip(players,scores,contexts)]
     else:
         boxes = [build_box(rng,roster,score,ot) for roster,score in zip(players,scores)]
-    if version in ('2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4',VERSION):
+    if version in ('2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4','3.5',VERSION):
         for side,box in enumerate(boxes):
             for i,row in enumerate(box):
-                row['position_minutes']=rotations[side][3][i] if version in ('2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4',VERSION) else {POSITIONS[i]:row['min']}
-                if version in ('2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4',VERSION):row['rotation_model']='multi_position'
-    finish_defense(rng,boxes,players,profile_defense=version != '1.0',season_rebounding=version in ('1.4','1.5','1.6','1.7','1.8','1.9','2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4',VERSION),
-                   matchup_fouls=version in ('1.5','1.6','1.7','1.8','1.9','2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4',VERSION),calibrated_rebounds=version in ('1.8','1.9','2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4',VERSION),calibrated_stocks=version in ('1.9','2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4',VERSION))
+                row['position_minutes']=rotations[side][3][i] if version in ('2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4','3.5',VERSION) else {POSITIONS[i]:row['min']}
+                if version in ('2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4','3.5',VERSION):row['rotation_model']='multi_position'
+    finish_defense(rng,boxes,players,profile_defense=version != '1.0',season_rebounding=version in ('1.4','1.5','1.6','1.7','1.8','1.9','2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4','3.5',VERSION),
+                   matchup_fouls=version in ('1.5','1.6','1.7','1.8','1.9','2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4','3.5',VERSION),calibrated_rebounds=version in ('1.8','1.9','2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4','3.5',VERSION),calibrated_stocks=version in ('1.9','2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4','3.5',VERSION))
     star = max(boxes[winner],key=lambda p:p['pts']+1.2*p['reb']+1.5*p['ast']+2*p['stl']+2*p['blk']-p['tov'])
     before_fourth = [sum(q[:3]) for q in quarters]
     story = ('survived an overtime battle' if ot else
@@ -529,10 +534,10 @@ def simulate(series, number, seed, version=VERSION, forced_winner=None):
     result=dict(version=version,number=number,seed=seed,roll=roll,odds_high=odds,
                 winner=winner,home=0 if HOME_HIGH[number-1] else 1,scores=scores,quarters=quarters,
                 ot=ot,boxes=boxes,star=star,story=story)
-    if version in ('2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4',VERSION):
+    if version in ('2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4','3.5',VERSION):
         result['rotation_lineups']=[r[2] for r in rotations]
         result['rotation_exceptions']=[r[4] for r in rotations]
-    if version in ('1.9','2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4',VERSION):result['defense_score_adjustment']=score_adjustment
+    if version in ('1.9','2.0','2.1','2.2','2.3','2.4','2.5','2.6','2.7','2.8','2.9','3.0','3.1','3.2','3.3','3.4','3.5',VERSION):result['defense_score_adjustment']=score_adjustment
     return result
 
 

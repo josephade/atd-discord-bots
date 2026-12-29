@@ -66,18 +66,28 @@ class BalancedScoringTests(unittest.TestCase):
             self.assertEqual(hashlib.sha256(json.dumps(game,sort_keys=True).encode()).hexdigest(),digest)
 
 
-    def test_35_loaded_offense_outscores_a_weaker_one_without_changing_winners(self):
+    def test_36_keeps_the_drawn_margin_and_winner(self):
+        # 3.5 moved firepower into the margin: many 1-point games and blowouts.
         s=series(stacked([32,28,26,24,22]),stacked([18,16,15,14,12]))
-        scores=[]
-        for i in range(40):
+        one=0;scores=[]
+        for i in range(60):
             old=engine.simulate(copy.deepcopy(s),i%7+1,'talent-'+str(i),version='3.4')
             new=engine.simulate(copy.deepcopy(s),i%7+1,'talent-'+str(i))
             self.assertEqual(new['winner'],old['winner'])
-            self.assertEqual(new['scores'][0]>new['scores'][1],old['scores'][0]>old['scores'][1])
-            scores.append(new['scores'])
-        high=statistics.mean(x[0] for x in scores);low=statistics.mean(x[1] for x in scores)
-        self.assertGreater(high,low+8)
-        self.assertLess(high,140)
+            self.assertEqual(new['ot'],old['ot'])
+            self.assertEqual(abs(new['scores'][0]-new['scores'][1]),abs(old['scores'][0]-old['scores'][1]))
+            one+=abs(new['scores'][0]-new['scores'][1])==1;scores+=new['scores']
+        self.assertLess(one,8)
+        # A loaded offense still lifts the game's scoring.
+        self.assertGreater(statistics.mean(scores),statistics.mean(
+            x for i in range(60) for x in engine.simulate(copy.deepcopy(s),i%7+1,'talent-'+str(i),version='3.4')['scores'])+3)
+
+    def test_engine_35_stays_frozen(self):
+        s=dict(id=1,base=4700,penalty_high=0,penalty_low=0,hca=1000,high=dict(roster=roster('A')),low=dict(roster=roster('B')))
+        expected={"0": "92978fff32a83b05b4d5893d063f16f9e7d660937b8c2ed7b517635431fa368a", "1": "733703acd62504046d7e50fd76587256c31f348ac1045f8e25ae3b457e51b2ea", "2": "3d8aaee6a93b6fa575a73157e3bbccd7c85f37832fa50b607aafa2e19272dc0d", "3": "cda35d3c2bcc63aea34040c396d21b6ad6ea74be9120eba271921126662e7a52", "25": "48a2e5115f9bfa2276e393a611d748eefa8dd2137ad2426c1282d939e0bd8c2d"}
+        for seed,digest in expected.items():
+            game=engine.simulate(copy.deepcopy(s),1,seed,version='3.5')
+            self.assertEqual(hashlib.sha256(json.dumps(game,sort_keys=True).encode()).hexdigest(),digest)
 
     def test_35_starters_keep_their_own_per_minute_scoring_floor(self):
         season=[30,25,20,18,15,9,8,7,6,5];pull=[1.2,1.1,1,1,.9,.5,.5,.5,.5,.5]

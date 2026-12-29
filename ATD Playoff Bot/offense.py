@@ -98,6 +98,8 @@ def scoring_environment(series):
 # Loaded offenses score more than the opponent (about 130-135 at the top).
 SCORE_TALENT_35=1.0
 TEAM_ENV_EXP_35=.9
+# Engine 3.6: share of the firepower gap that lifts both teams' scoring.
+LEVEL_LIFT_36=.6
 
 
 def team_environment(roster):
